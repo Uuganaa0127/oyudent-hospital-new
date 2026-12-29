@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Oyudent · Smile AI</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#162e4c;background:#eff4fa;font:16px/1.45 system-ui,sans-serif}
+main{width:min(100%,520px);margin:auto;padding:22px 16px max(28px,env(safe-area-inset-bottom))}
+header,.brand,.tools{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.brand{font-weight:750;font-size:18px;letter-spacing:-.5px}svg{width:38px;height:38px}
+button,input{font:inherit}button{border-radius:12px;cursor:pointer;font-weight:650;color:#2557ba;background:#eaf1ff;border:1px solid #cfdef9;padding:12px 9px;min-height:46px}
+#language{background:white;border-color:#d3dfed;padding:7px 13px;font-size:14px}
+section{margin-top:19px;padding:22px 19px;background:white;border-radius:22px;box-shadow:0 8px 24px #153d650b;border:1px solid #d8e2ee}
+small{color:#087d70;font-weight:750;letter-spacing:1.4px}h1{font-size:clamp(24px,6.4vw,31px);line-height:1.15;letter-spacing:-.7px;margin:8px 0 12px}
+p{margin:0 0 19px;color:#536885;font-size:14px}label{display:block;font-weight:650;font-size:14px}
+#code{width:100%;margin:9px 0 16px;border:1px solid #b9cee7;border-radius:12px;background:#f8faff;text-align:center;letter-spacing:.22em;padding:11px 0;font-size:24px;color:#163759;font-variant-numeric:tabular-nums}
+#code::placeholder{color:#8194ae}#code:focus,button:focus-visible{outline:3px solid #79a6ff;outline-offset:2px}
+.tools button{flex:1;font-size:14px}#review{background:#102941;border-radius:14px;overflow:hidden;margin:14px 0 0}
+canvas{width:100%;max-height:38vh;object-fit:contain;display:block}
+#clear{width:100%;background:none;border:0;color:#465873;font-size:14px}
+.check{display:flex;align-items:flex-start;gap:10px;margin:18px 0;font-weight:500}
+input[type=checkbox]{width:21px;height:21px;margin:0;flex:none;accent-color:#205bcc}
+#send{width:100%;background:#265acb;color:white;border:none;min-height:52px}
+button:disabled,#send:disabled{background:#e3eaf3;color:#60738d;cursor:default}
+#status{margin:14px 0 0;font-weight:600;color:#a74324;overflow-wrap:anywhere}
+#status:empty{display:none}#status.good{color:#087565}
+footer{text-align:center;color:#536885;font-size:13px;margin:17px 12px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="13" fill="#215aca"/><path d="M9 17q11 20 22 0" stroke="#94ead5" fill="none" stroke-width="3.8" stroke-linecap="round"/><path d="M26 6l1.8 5.2L33 13l-5.2 1.8L26 20l-1.8-5.2L19 13l5.2-1.8z" fill="white"/></svg>Oyudent</div><button id="language" type="button">EN</button></header>
+<section>
+<small>SMILE AI</small>
+<h1 data-text="title"></h1>
+<p data-text="intro"></p>
+<label for="code" data-text="code"></label>
+<input id="code" type="text" autocomplete="off" autocorrect="off" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" placeholder="0000 0000" spellcheck="false">
+<div class="tools">
+<button type="button" id="take" data-text="take"></button>
+<button type="button" id="pick" data-text="pick"></button>
+</div>
+<input hidden type="file" accept="image/*" capture="user" id="camera">
+<input hidden type="file" accept="image/*" id="library">
+<div id="review" hidden><canvas id="image"></canvas></div>
+<button type="button" id="clear" data-text="clear" hidden></button>
+<label class="check"><input type="checkbox" id="consent" autocomplete="off" disabled><span data-text="consent"></span></label>
+<button id="send" type="button" data-text="send" disabled></button>
+<p role="status" id="status" aria-live="polite"></p>
+</section>
+<footer data-text="privacy"></footer>
+</main>
+<script>
+'use strict';
+const words={
+title:['Инээмсэглэлийн зураг','Send a smile photo'],
+intro:['Компьютер дээрх Smile AI-ийн кодыг оруулна уу. Зөвхөн зөвшөөрөлтэй туршилтын зураг сонгоно уу.','Enter the code shown in Smile AI on the clinic PC. Choose an authorized sample photo.'],
+code:['8 оронтой код','8-digit pairing code'],
+take:['Зураг авах','Take photo'],pick:['Зураг сонгох','Photo library'],
+clear:['Зургийг хасах','Remove photo'],
+consent:['Би зураг болон кодыг шалгасан. Энэ зургийг эмнэлгийн компьютерт илгээх зөвшөөрөлтэй.','I reviewed the photo and code and have permission to send this photo to the clinic PC.'],
+send:['Зураг илгээх','Send photo'],privacy:['Илгээх хүртэл зургийг утсан дээр боловсруулна. Байршил зэрэг нэмэлт мэдээллийг хасна.','The photo is processed on this phone before sending. Location and other metadata are removed.'],
+small:['Зураг хамгийн багадаа 48 × 48 пиксел байна.','Choose an image at least 48 × 48 pixels.'],
+bad:['Зургийг уншиж чадсангүй. Өөр зураг сонгоно уу.','Unable to prepare this image. Choose another photo.'],
+sending:['Илгээж байна…','Sending…'],ready:['Зургаа шалгаж, зөвшөөрлөө баталгаажуулна уу.','Review the photo and confirm permission.'],
+busy:['Зураг бэлдэж байна…','Preparing the preview…'],
+done:['Зураг илгээгдлээ. Компьютер дээрээ шалгана уу.','Photo sent. Review it on the clinic PC.'],
+limit:['Олон удаа оролдсон байна. Түр хүлээгээд дахин оролдоно уу.','Too many attempts. Wait before trying again.'],
+invalid:['Код эсвэл зураг буруу байна. Компьютер дээрх шинэ кодыг шалгана уу.','Invalid code or photo. Check the latest code on the PC.'],
+network:['Илгээлт баталгаажаагүй. Дахин оролдохын өмнө компьютер болон сүлжээгээ шалгана уу.','Delivery unconfirmed. Check the PC and connection before retrying.']
+};
+const by=id=>document.getElementById(id);
+const code=by('code'), consent=by('consent'), send=by('send'), image=by('image');
+let lang=0, message='', photo=null, busy=false, version=0, request=null;
+function paint(){
+ document.documentElement.lang=lang?'en':'mn';
+ by('language').textContent=lang?'МН':'EN';
+ for(const e of document.querySelectorAll('[data-text]'))e.textContent=words[e.dataset.text][lang];
+ by('status').textContent=message?words[message][lang]:'';
+ by('status').className=['done','ready'].includes(message)?'good':'';
+ by('review').hidden=by('clear').hidden=!photo;
+ for(const el of [code,by('take'),by('pick'),by('clear')])el.disabled=busy;
+ consent.disabled=busy||!photo;
+ send.disabled=busy||!photo||!consent.checked||!/^[0-9]{8}$/.test(code.value);
+}
+function reset(){
+ version++; photo=null; consent.checked=false; image.width=image.height=0;
+ by('camera').value=by('library').value=''; message='';
+}
+by('language').onclick=()=>{lang=1-lang;paint()};
+by('clear').onclick=()=>{reset();paint()};
+code.oninput=()=>{code.value=code.value.replace(/[^0-9]/g,'').slice(0,8);consent.checked=false;message='';paint()};
+consent.onchange=paint;
+by('take').onclick=()=>by('camera').click();
+by('pick').onclick=()=>by('library').click();
+by('camera').onchange=by('library').onchange=async event=>{
+ const file=event.target.files[0];
+ if(!file||busy)return;
+ reset(); const current=version;
+ busy=true;message='busy';paint();
+ const url=URL.createObjectURL(file);
+ try{
+  const source=new Image();
+  source.src=url;await source.decode();
+  if(version!==current)return;
+  const w=source.naturalWidth,h=source.naturalHeight,scale=Math.min(1,1600/Math.max(w,h));
+  const width=Math.round(w*scale),height=Math.round(h*scale);
+  if(Math.min(width,height)<48){message='small';return}
+  image.width=width;image.height=height;
+  const ctx=image.getContext('2d',{alpha:false});
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);ctx.drawImage(source,0,0,width,height);
+  for(const quality of [.91,.8,.65]){
+   const blob=await new Promise(resolve=>image.toBlob(resolve,'image/jpeg',quality));
+   if(version!==current)return;
+   if(blob&&blob.type==='image/jpeg'&&blob.size>0&&blob.size<=4*1024*1024){photo=blob;break}
+  }
+  message=photo?'ready':'bad';
+ }catch(_){if(current===version)message='bad'}
+ finally{URL.revokeObjectURL(url);if(current===version){busy=false;paint()}}
+};
+send.onclick=async()=>{
+ if(busy||!photo||!consent.checked||!/^[0-9]{8}$/.test(code.value))return;
+ busy=true;message='sending';paint();
+ const current=version,controller=new AbortController();
+ request=controller;
+ const timer=setTimeout(()=>controller.abort(),30000);
+ try{
+  const response=await fetch('/phone',{method:'POST',headers:{'Content-Type':'image/jpeg','X-Photo-Code':code.value},
+    body:photo,mode:'same-origin',credentials:'omit',cache:'no-store',redirect:'error',signal:controller.signal});
+  if(current!==version)return;
+  if(response.status===200){reset();code.value='';message='done'}
+  else message=response.status===429?'limit':[400,404].includes(response.status)?'invalid':'network';
+ }catch(_){if(current===version)message='network'}
+ finally{clearTimeout(timer);request=null;consent.checked=false;busy=false;paint()}
+};
+window.addEventListener('pagehide',()=>{request?.abort();reset();code.value='';busy=false;paint()});
+reset();paint();
+</script>
+</body>
+</html>

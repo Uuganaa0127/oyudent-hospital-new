@@ -1,0 +1,60 @@
+param(
+  [string]$Root = "$PSScriptRoot\..\build\integrated-030",
+  [string]$Libraries = 'C:\workspace\Oyudent-Ortho-060\stage',
+  [string]$Runtime = "$PSScriptRoot\..\..\tooth-ai\runtime",
+  [switch]$StageOnly
+)
+$ErrorActionPreference = 'Stop'
+$clinic = (Resolve-Path "$PSScriptRoot\..").Path
+$stage = [IO.Path]::GetFullPath($Root)
+$dest = Join-Path $stage 'Oyudent-Hospital-0.3.0'
+$package = Join-Path $stage 'Oyudent-Hospital-0.3.0-Windows-x64.zip'
+if ((Test-Path $dest) -or (Test-Path $package)) { throw 'Choose a fresh output directory.' }
+New-Item -ItemType Directory -Path "$dest\runtime","$dest\server","$dest\docs" | Out-Null
+$fx = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
+foreach ($dll in 'Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.Wpf.dll','WebView2Loader.dll') {
+    Copy-Item -LiteralPath (Join-Path $Libraries $dll) -Destination $dest
+}
+$references = @('System.Xaml.dll',"$fx\WPF\WindowsBase.dll","$fx\WPF\PresentationCore.dll","$fx\WPF\PresentationFramework.dll",
+  "$dest\Microsoft.Web.WebView2.Core.dll","$dest\Microsoft.Web.WebView2.Wpf.dll") | ForEach-Object { "/reference:$_" }
+& "$fx\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ "/out:$dest\Oyudent-Hospital.exe" "/win32icon:$clinic\windows\runner\resources\app_icon.ico" $references "$PSScriptRoot\IntegratedHospital.cs"
+if ($LASTEXITCODE) { throw 'Integrated launcher build failed.' }
+& "$fx\csc.exe" /nologo /target:exe /platform:x64 /optimize+ "/out:$dest\runtime\HostCertificate.exe" "$PSScriptRoot\HostCertificate.cs"
+if ($LASTEXITCODE) { throw 'Certificate helper build failed.' }
+Copy-Item -LiteralPath "$PSScriptRoot\workstation.html" -Destination $dest
+$webRoot = Join-Path $clinic 'build\web'
+foreach ($webAsset in Get-ChildItem -LiteralPath $webRoot -Recurse -File -Force) {
+    if ($webAsset.Name -in 'paired-data.js','paired-data.pending') { continue }
+    $relative = $webAsset.FullName.Substring($webRoot.Length+1)
+    $target = Join-Path "$dest\web" $relative
+    [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target)) | Out-Null
+    Copy-Item -LiteralPath $webAsset.FullName -Destination $target
+}
+if (Test-Path -LiteralPath "$dest\web\jaw\paired-data.js") {throw 'Unexpected local case in web build.'}
+Copy-Item -Path "$Runtime\*.pyd","$Runtime\*.dll","$Runtime\python.exe","$Runtime\python312.zip","$Runtime\LICENSE.txt" -Destination "$dest\runtime"
+Set-Content -Encoding ASCII -Path "$dest\runtime\python312._pth" -Value @('python312.zip','.')
+foreach ($name in 'desktop.py','hospital.py','doctor_requests.py','stations.py','chairs.py','desktop_app.py','preview.py','phone.py','phone.html','coordination.py','workforce.py') {
+    if ($StageOnly -and !(Test-Path "$clinic\server\$name")) {continue}
+    Copy-Item -LiteralPath "$clinic\server\$name" -Destination "$dest\server"
+}
+Copy-Item -LiteralPath "$clinic\QUICKSTART.md" -Destination "$dest\START-HERE.md"
+foreach ($file in 'AUTO-SPLINT.md','TAILAN.md','STAFFING.md','SMILE.md','HANDCUE.md','PROJECT-CHATS.md','project-chats','COORDINATION.md','WORKFORCE.md','EXCHANGE.md','MAC-INTEGRATED.md') {
+    Copy-Item -Recurse -LiteralPath "$clinic\$file" -Destination "$dest\docs"
+}
+Copy-Item -LiteralPath "$clinic\..\dental-cad\README.md" -Destination "$dest\docs\CAD.md"
+Copy-Item -LiteralPath "$Libraries\README.md" -Destination "$dest\docs\ORTHO.md"
+$check = Start-Process -FilePath "$dest\Oyudent-Hospital.exe" -ArgumentList '--check' -Wait -PassThru -WindowStyle Hidden
+if ($check.ExitCode) {throw 'Local API self-test failed.'}
+foreach ($file in 'web\main.dart.js','web\jaw\index.html','web\assets\assets\studios\ortho.html','web\assets\assets\studios\splint.html','web\assets\lib\smile\smile_camera.html','web\assets\project-chats\01-Hospital-home.md') {
+    if (!(Test-Path -LiteralPath "$dest\$file" -PathType Leaf)){throw "Missing $file"}
+}
+if (Get-ChildItem $dest -Recurse -File -Include '*.sqlite*','*.db','*.dcm','*.log','*.safetensors','*.pdb','*.pem','*.oyuhospital','*.pyc','*.key') { throw 'Check unintended files before distributing' }
+foreach ($mesh in Get-ChildItem $dest -Recurse -File -Filter '*.stl') {
+    if ($mesh.DirectoryName -ne "$dest\web\jaw\examples" -or $mesh.Name -notin 'upper.stl','lower.stl','lower-before.stl') {throw 'Unexpected 3D model.'}
+}
+if ($StageOnly) {Write-Output $dest;return}
+if ((Get-Content -Raw -LiteralPath "$dest\web\version.json"|ConvertFrom-Json).version -ne '0.3.0') {throw 'Rebuild Flutter.'}
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::CreateFromDirectory($dest,$package,[IO.Compression.CompressionLevel]::Optimal,$true)
+Get-Item $package | Select-Object FullName, Length
+Get-FileHash -Algorithm SHA256 -LiteralPath $package | Format-List Hash

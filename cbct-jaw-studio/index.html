@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; object-src 'none'; form-action 'none'">
+<title>CBCT Jaw Studio</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="layer-studio.css">
+<link rel="stylesheet" href="clinical-view.css">
+<script defer src="vendor/dicom-parser/dist/dicomParser.min.js"></script>
+<script defer src="vendor/fflate/umd/index.js"></script>
+<script defer src="core.js"></script>
+<script defer src="import.js"></script>
+<script defer src="oral.js"></script>
+<script defer src="registration.js"></script>
+<script defer src="surface.js"></script>
+<script defer src="gpu.js"></script>
+<script defer src="dental.js"></script>
+<script defer src="panorama.js"></script>
+<script defer src="corrections.js"></script>
+<script defer src="mpr.js"></script>
+<script defer src="engine-wasm.js"></script>
+<script defer src="rust-engine.js"></script>
+<script defer src="learning-store.js"></script>
+<script defer src="case-learning.js"></script>
+<script defer src="learning-panel.js"></script>
+<script defer src="app.js"></script>
+<script defer src="anatomy.js"></script>
+<script defer src="session.js"></script>
+<script defer src="jaw-tracking.js"></script>
+<script defer src="jaw-replay.js"></script>
+<script defer src="teaching.js"></script>
+<script defer src="patient.js"></script>
+<script defer src="tooth.js"></script>
+<script defer src="tooth-ai.js"></script>
+<script defer src="mask-review.js"></script>
+<script defer src="anatomy-ai.js"></script>
+<script defer src="roots.js"></script>
+<script defer src="fusion.js"></script>
+<script defer src="root-review.js"></script>
+<script defer src="guard.js"></script>
+<script defer src="bite.js"></script>
+<script defer src="splint.js"></script>
+<script defer src="bite-panel.js"></script>
+<script defer src="studio.js"></script>
+<script defer src="restoration-export.js"></script>
+<script defer src="veneer-generator.js"></script>
+<script defer src="span-generator.js"></script>
+<script defer src="margin-model.js"></script>
+<script defer src="margin.js"></script>
+<script defer src="restoration-trainer.js"></script>
+<script defer src="restoration-shapes.js"></script>
+<script defer src="restoration-design.js"></script>
+<script defer src="restoration-edits.js"></script>
+<script defer src="restoration-studio.js"></script>
+<script defer src="case-layers.js"></script>
+<script defer src="layer-geometry.js"></script>
+<script defer src="head-atlas.js"></script>
+<script defer src="tmj-regions.js"></script>
+<script defer src="layer-studio.js"></script>
+<script defer src="studio-navigation.js"></script>
+<script defer src="scan-contours.js"></script>
+<script defer src="paired-arch.js"></script>
+<script defer src="paired-case.js"></script>
+</head>
+<body>
+<nav id="studioRail" aria-label="Jaw Studio">
+  <div class="railWordmark"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8V5l7-4 7 4v3M3 14v4l9 5 9-5v-4M12 7C4 3 7 12 8 13c1 5 2 6 3 1q1-3 2 0c1 5 2 4 3-1 1-1 4-10-4-6Z"/></svg><div><small>OYUDENT</small><b>Jaw Studio</b></div></div>
+  <div class="railTools">
+    <section><h2>Imaging</h2>
+      <button data-studio-nav="viewer" title="CBCT viewer"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7 12 2l9 5v10l-9 5-9-5ZM3 7l9 5 9-5M12 12v10"/></svg><span>CBCT viewer</span></button>
+      <button data-studio-nav="anatomy" title="Anatomy"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8l10-5 10 5-10 5ZM2 12l10 5 10-5M2 16l10 5 10-5"/></svg><span>Anatomy</span></button>
+      <button data-studio-nav="scans" title="Oral scans"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5m3-4h12M8 8h8m-8 8h8"/></svg><span>Oral scans</span></button>
+      <button data-studio-nav="movement" title="Movement"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4m12-8 4 4-4 4"/></svg><span>Movement</span></button>
+    </section>
+    <section><h2>Design</h2>
+      <button data-studio-nav="veneer" title="AI Veneer"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M7 3C3 3 2 9 4 16l2 5h12l2-5C22 9 21 3 17 3c-4 1-6 1-10 0ZM7 7c3 1 7 1 10 0M6 18h12"/></svg><span>AI Veneer</span></button>
+      <button data-studio-nav="rpd" title="AI RPD"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M4 4c-3 9 0 17 8 17s11-8 8-17l-4 2c2 7-1 10-4 10s-6-3-4-10L4 4ZM3 10l5 1m8 0 5-1M5 16l4-2m6 0 4 2"/></svg><span>AI RPD</span></button>
+      <button data-studio-nav="crown" title="AI Crown"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8l4 3 5-7 5 7 4-3-2 10H5ZM6 21h12M19 2v4m-2-2h4"/></svg><span>AI Crown</span></button>
+      <button data-studio-nav="bridge" title="AI Bridge"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M2 15V9a3 3 0 0 1 6 0v6l-2 4-1-4H2Zm6-5q4-4 8 0v5q-4-2-8 0m8 0V9a3 3 0 0 1 6 0v6h-3l-1 4-2-4Z"/></svg><span>AI Bridge</span></button>
+      <button data-studio-nav="teeth" title="Tooth studio"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4C3-1 2 7 5 11c1 2 0 8 4 10 2 0 .5-8 3-8s1 8 3 8c4-2 3-8 4-10C22 6 20-1 12 4Z"/></svg><span>Tooth studio</span></button>
+      <button data-studio-nav="splint" title="Auto splint"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6v7c0 12 18 12 18 0V6l-4-2v8c0 7-10 7-10 0V4ZM12 17v5"/></svg><span>Auto splint</span></button>
+    </section>
+    <section><h2>Review</h2>
+      <button data-studio-nav="tracking" title="Jaw tracking"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9M7 12a5 5 0 1 0 5-5M3 3l9 9M3 3v4M3 3h4"/></svg><span>Jaw tracking</span></button>
+      <button data-studio-nav="patient" title="Patient view"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2c0-7 16-7 16 0v2Z"/></svg><span>Patient view</span></button>
+    </section>
+  </div>
+  <button id="navFold" title="Toggle side menu" aria-expanded="true"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6l-6 6 6 6m6-12-6 6 6 6"/></svg><span>Collapse menu</span></button>
+</nav>
+<header class="scanHeader">
+  <div class="brand">
+    <div><h1 id="workspaceTitle">CBCT viewer</h1><p>Local research viewer</p></div>
+  </div>
+  <div hidden>
+    <button id="studioOpen">Tooth studio</button><button id="splintOpen">Auto splint</button><button id="marginOpen" aria-haspopup="dialog">AI Crown</button><button id="patientOpen">Patient view</button>
+  </div>
+  <div class="actions">
+    <button id="pairedDemo" hidden>CBCT + oral scans</button>
+    <button id="demo">Load demo</button>
+    <button id="videoToggle">Start camera</button><button hidden id="trackJaw" aria-haspopup="dialog">Start jaw tracking</button>
+    <label class="import folder"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h7l2 3h9v11H3ZM3 10h18"/></svg>Open folder<input id="folder" type="file" webkitdirectory multiple></label>
+    <label class="import"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg>Open DICOM or ZIP<input id="files" type="file" multiple></label>
+  </div>
+</header>
+<dialog id="exampleLoading" aria-labelledby="exampleTitle">
+  <strong id="exampleTitle">DenCT · CBCT + IOS</strong>
+  <p id="exampleProgress" role="status"></p>
+  <progress id="exampleBar" max="36"></progress>
+  <button id="skipExample">Cancel</button>
+</dialog>
+<p id="status" role="status"></p>
+<div class="panel" id="seriesPanel" hidden>
+<div class="actions">
+<label for="seriesList">Choose a 3D series</label>
+<select id="seriesList"></select>
+<button class="import" id="openSeries">Load series</button><button id="cancelImport">Cancel</button>
+</div></div>
+<p id="videoStatus" role="status"></p>
+
+<div class="toolbar">
+<div class="tools modes"><button id="standard" aria-pressed="true">Four views</button><button id="panoramic" aria-pressed="false">Panoramic</button><button id="compare" aria-pressed="false">Compare 3D</button></div>
+<div class="tools" id="tools"><button data-tool="locate" aria-pressed="true">Crosshair</button><button data-tool="pan">Pan</button><button data-tool="measure">Measure</button><button data-tool="landmark">Landmark</button></div>
+<div class="tools"><button id="out" aria-label="Zoom slices out">−</button><output id="magnification">100%</output><button id="in" aria-label="Zoom slices in">+</button><button id="fitAll">Fit views</button></div>
+<button id="clearMeasure" hidden>Clear ruler</button><output id="measurement"></output>
+<button id="full">Full screen</button>
+</div>
+<main>
+<div id="workspace">
+<section class="viewport" id="panel0">
+<div class="paneHead"><h2>Axial</h2><output id="count0"></output><button class="expand" title="Expand Axial view" aria-label="Expand Axial view"></button></div>
+<div class="screen"><canvas id="slice0" aria-label="Axial slice"></canvas></div>
+<input type="range" min="0" step="1" id="index0" aria-label="Axial slice number">
+</section>
+<section class="viewport" id="panel1">
+<div class="paneHead"><h2>Coronal</h2><output id="count1"></output><button class="expand" title="Expand Coronal view" aria-label="Expand Coronal view"></button></div>
+<div class="screen"><canvas id="slice1" aria-label="Coronal slice"></canvas></div>
+<input type="range" min="0" step="1" id="index1" aria-label="Coronal slice number">
+</section>
+<section class="viewport" id="panel2">
+<div class="paneHead"><h2>Sagittal</h2><output id="count2"></output><button class="expand" title="Expand Sagittal view" aria-label="Expand Sagittal view"></button></div>
+<div class="screen"><canvas id="slice2" aria-label="Sagittal slice"></canvas></div>
+<input type="range" min="0" step="1" id="index2" aria-label="Sagittal slice number">
+</section>
+<section class="viewport" id="baseline" hidden>
+<div class="paneHead"><h2>Before</h2><output>Original position</output></div>
+<div class="screen"><canvas id="beforeScene" aria-label="Original jaw positions in 3D"></canvas></div>
+<div class="cameraHint">Linked rotation and zoom</div>
+</section>
+<section class="viewport" id="panel3">
+<div class="paneHead"><h2 id="sceneTitle">3D overlay</h2><output id="afterProgress" hidden></output><button id="camera">Reset</button><button class="expand" title="Expand 3D view" aria-label="Expand 3D view"></button></div>
+<div class="screen"><canvas id="scene" aria-label="Rotatable 3D reconstruction"></canvas></div>
+<div id="sceneInfo">Drag to rotate · Scroll to zoom</div>
+</section>
+<section class="viewport" id="panoPanel" hidden>
+<div class="paneHead"><h2>Curved panorama</h2><output id="panoLength"></output><button class="expand" aria-label="Expand panorama"></button></div>
+<div class="screen"><canvas id="pano" aria-label="Panorama along the dental arch"></canvas></div>
+<input type="range" id="position" min="0" step="1" aria-label="Section position along the arch">
+</section>
+<section class="viewport" id="sections" hidden>
+<div class="paneHead"><h2>Cross-sections</h2><output id="sectionInfo"></output><button class="expand" aria-label="Expand cross-sections"></button></div>
+<div class="screen"><canvas id="strip" aria-label="Five sections perpendicular to the dental arch"></canvas></div>
+</section>
+</div>
+<aside>
+<div class="study">
+  <section id="exampleInfo" hidden>
+    <div class="sampleHeading"><strong>DenCT</strong><span id="exampleType"></span></div>
+    <h2 id="exampleName"></h2>
+    <p id="exampleDetails"></p>
+    <div class="sampleViews"><button id="exampleLayers"></button><button id="exampleRaw"></button></div>
+    <div class="sampleViews sampleFit">
+      <select id="exampleFit" aria-label="DenCT registration"><option value="refined">Refined fit</option><option value="supplied">Original fit</option></select>
+      <label><input type="checkbox" id="exampleContours" checked><span id="exampleContoursLabel"></span></label>
+    </div>
+    <p id="exampleHint"></p>
+  </section>
+  <p id="study"></p><p id="coordinates"></p>
+</div>
+<section id="live" class="panel" hidden>
+<div class="panelhead"><h2>Live camera</h2><button id="stopVideo">Stop camera</button></div>
+<div id="cameraPreview">
+  <div id="cameraFrame">
+    <video id="video" muted autoplay playsinline></video>
+    <span id="faceGuide" aria-hidden="true" hidden></span>
+  </div>
+  <div id="cameraZoom" hidden>
+    <button id="cameraLess" aria-label="Zoom camera out">−</button>
+    <output id="cameraScale">1×</output>
+    <button id="cameraMore" aria-label="Zoom camera in">+</button>
+    <button id="cameraReset">Reset</button>
+    <button id="cameraAuto" aria-pressed="false" hidden>Auto zoom</button>
+    <button id="cameraExpand" aria-pressed="false" hidden>Enlarge</button>
+  </div>
+</div>
+<p class="hint">Preview only. Choose Start jaw tracking to animate the 3D model on this device.</p>
+</section>
+
+<nav id="tabs"><button data-tab="display" aria-pressed="true">Display</button><button data-tab="scans">Oral scans</button><button data-tab="jaw">Movement</button></nav>
+<section id="scanLearning" class="learning" hidden></section>
+<div id="display">
+<section class="panel" id="curveControls" hidden>
+<div class="panelhead"><h2>Dental arch</h2><button id="restoreArch">Reset curve</button></div>
+<p class="hint">Drag the axial handles to follow the teeth. Click the panorama or scroll through sections.</p>
+<label class="slider">Slab width <output id="slabValue"></output><input id="slab" type="range" min="0" max="24" step="0.5" value="8"></label>
+<label>Projection <select id="projection"><option value="mean">Average</option><option value="max">Maximum</option></select></label>
+<label class="slider">Section spacing <output id="intervalValue"></output><input id="interval" type="range" min=".5" max="10" step=".5" value="3"></label>
+</section>
+<section class="panel">
+<div class="panelhead"><h2>Slice contrast</h2><select aria-label="Window preset" id="preset"><option value="auto">Auto</option><option value="bone">Dense tissue</option><option value="full">Full range</option><option value="custom" disabled>Custom</option></select></div>
+<label class="slider">Window width <output id="widthValue"></output><input id="width" type="range"></label>
+<label class="slider">Window level <output id="levelValue"></output><input id="level" type="range"></label>
+<div class="actions"><label><input id="cross" type="checkbox" checked> Crosshairs</label><label><input id="invert" type="checkbox"> Invert</label></div>
+</section>
+<section class="panel" id="surfaceControls">
+<details id="anatomy"><summary>3D anatomy layers</summary>
+<div class="exploreLayers">
+<button type="button" id="exploreStudy">Explore scan layers</button>
+<button type="button" id="exploreAtlas">Head &amp; nerve atlas</button>
+</div>
+<label><input id="autoPrediction" type="checkbox" checked> Run local AI on import</label>
+<label id="wideAnatomyLabel"><input type="checkbox" id="wideAnatomy"> Wider field for joint review</label>
+<div class="actions"><button id="predictAnatomy">Run AI</button></div>
+<p class="hint" id="predictionStatus" role="status"></p>
+<div id="predictionTools" hidden>
+<label><input id="usePredictions" type="checkbox"> Show AI instead of original surface</label>
+<p class="hint">Synthetic research only. Estimates cover the dental crop. Tooth layers include predicted roots. Canal labels mark bone channels, not nerve fibers. ? indicates unverified FDI. The 28-tooth demo produced extra labels.</p>
+<div class="actions"><button id="showPredictions">All</button><button id="teethPredictions">Teeth</button><button id="canalPredictions">Canals</button></div>
+<div id="predictionList"></div>
+</div>
+<details><summary>Original surface regions</summary>
+<p class="hint">Estimated surfaces only. Numbers follow the arch, not FDI. Jaw regions include roots and other tissue. For synthetic studies only.</p>
+<div class="actions"><button id="allLayers">Show all</button><button id="onlyCrowns">Crowns only</button></div>
+<div id="regions"></div>
+<p class="hint" id="layerNote" role="status"></p>
+</details><h3>Manual canal traces</h3>
+<p class="hint">Manual annotations only. Place the crosshair on a slice, then add a point. Traces show through bone and last for this session.</p>
+<div id="traces"></div>
+</details>
+<div class="panelhead"><h2>3D surface</h2><label><input type="checkbox" id="showCBCT" checked> CBCT</label></div>
+<label class="slider">Threshold <output id="thresholdValue"></output><input id="threshold" type="range"></label>
+<label class="slider">Front cut <output id="cutValue"></output><input id="cut" value="0" type="range"></label>
+<label class="slider">CBCT opacity <output id="opacityValue"></output><input id="opacity" value="100" type="range"></label>
+<label class="slider">Oral overlay <output id="oralOpacityValue"></output><input id="oralOpacity" value="90" type="range"></label>
+<div class="legend"><span>● Fixed</span><span>● Lower jaw</span><span class="upper">● Upper jaw</span><span class="lower">● Lower scan</span><span class="upperScan">● Upper scan</span></div>
+</section>
+</div>
+<div id="scans" hidden><section class="panel oral">
+<div class="splintCallout"><strong>Splint from oral anatomy</strong>
+<p class="hint">Open both full-arch STLs exported together in mm. Check and accept each alignment. Keep the original bite coordinates.</p>
+<button id="scansToSplint">Auto splint</button></div>
+<div hidden id="restorationTools">
+  <button id="veneerOpen" aria-haspopup="dialog">AI Veneer</button>
+  <button id="bridgeOpen" aria-haspopup="dialog">AI Bridge</button>
+  <button id="rpdOpen" aria-haspopup="dialog">AI RPD</button>
+</div>
+<div class="panelhead"><h2>Intraoral scans</h2><span class="hint">STL · OBJ · PLY in mm</span></div>
+<details id="examples"><summary>Example oral scans</summary>
+<p class="hint">Use Upper STL and Lower after with the demo CBCT to try automatic alignment. Compare Lower before and Lower after in Patient view → Before &amp; after scans.</p>
+<div class="actions"><a href="examples/upper.stl" download>Upper STL</a><a href="examples/lower-before.stl" download>Lower before</a><a href="examples/lower.stl" download>Lower after</a></div>
+<button id="loadExamples">Preview treatment example</button>
+<p class="hint">The preview opens separately and preserves your current scan.</p>
+</details>
+<div class="arches">
+<div><div class="actions"><label class="upper"><input id="upperShow" type="checkbox"> Upper</label>
+<label class="import">Open upper<input id="upperFile" type="file" accept=".stl,.obj,.ply"></label>
+<button id="upperAlign">Align</button><button id="upperRemove">Remove</button></div><p class="hint" id="upperInfo"></p></div>
+<div><div class="actions"><label class="lower"><input id="lowerShow" type="checkbox"> Lower</label>
+<label class="import">Open lower<input id="lowerFile" type="file" accept=".stl,.obj,.ply"></label>
+<button id="lowerAlign">Align</button><button id="lowerRemove">Remove</button></div><p class="hint" id="lowerInfo"></p></div>
+</div>
+<p id="oralStatus" role="status"></p>
+<div id="alignment" hidden>
+<div class="panelhead"><h3 id="alignTitle"></h3><button id="closeAlign">Close</button></div>
+<div id="registrationBox">
+  <div class="actions"><button id="autoFit" class="primary">Auto align</button><button id="resetFit" hidden>Discard proposal</button></div>
+  <p id="autoFitInfo" role="status"></p>
+  <div id="fitReview" hidden>
+    <div class="panelhead"><h3 id="fitMapTitle">Crown deviations</h3><span class="hint" id="fitSampleCount"></span></div>
+    <canvas id="fitMap" width="760" height="310" aria-labelledby="fitMapTitle"></canvas>
+    <div id="fitScale"><span>≤ 0.75 mm</span><span>0.75–1.5 mm</span><span>&gt; 1.5 mm</span></div>
+    <p id="fitRegionHint" class="hint"></p>
+    <div id="fitRegions"></div>
+    <p id="fitFocus" class="hint" role="status"></p>
+  </div>
+  <div id="fitApproval" hidden>
+    <label><input type="checkbox" id="confirmFit"><span id="fitConfirmText"></span></label>
+    <button id="acceptFit" disabled>Use proposed fit</button>
+  </div>
+</div>
+<p class="hint">For manual alignment, rotate the scan and pick three widely spaced points with their matches on CBCT slices.</p>
+<canvas id="oralPreview" width="800" height="400" aria-label="Rotate and select oral scan points"></canvas>
+<p id="pairStatus" role="status"></p>
+<div class="actions"><button id="undoPair">Undo point</button><button id="fit">Preview points</button><button id="refineFit">Refine from points</button><button id="original">Use existing DICOM coordinates</button></div>
+</div>
+</section>
+</div>
+<div id="jaw" hidden>
+<section class="panel" id="correctionPanel">
+<div class="panelhead"><h2>Manual correction</h2><button id="paint" aria-pressed="false">Edit masks</button></div>
+<div id="brushSettings" hidden>
+<div class="tools" id="paintChoices">
+<button data-label="1" aria-pressed="true">Lower</button><button data-label="2">Upper</button><button data-label="0">Fixed</button><button data-label="-1">Restore</button>
+</div>
+<label class="slider">Brush diameter <output id="brushValue">5 mm</output><input type="range" id="brush" min="1" max="20" value="5" step=".5"></label>
+<label><input id="sphere" type="checkbox"> 3D brush across adjacent slices</label>
+<p class="hint">Drag on any slice to assign tissue. Fixed excludes it from both jaws. Restore returns it to the automatic mask.</p>
+</div>
+<div class="actions" id="history"><button id="undo" disabled>Undo</button><button id="redo" disabled>Redo</button><button id="clearEdits" disabled>Clear edits</button></div>
+<p id="editStatus" role="status"></p>
+</section>
+<section class="panel">
+<div class="panelhead"><h2>Jaw separation</h2><button id="autoJaws">Auto separate</button></div>
+<p class="hint" id="maskInfo" role="status"></p>
+<label class="slider">Bite level <output id="biteValue"></output><input id="bite" type="range" min="0" step="0.1"></label>
+<label class="slider">Upper extent <output id="extentValue"></output><input id="extent" type="range" min="8" max="45" value="23"></label>
+<label><input type="checkbox" id="maskVisible" checked> Show masks on slices</label>
+<label class="isolate"><input type="checkbox" id="isolate"> Isolate selected jaw in 3D</label>
+<details><summary>Manual box override</summary><p class="hint">Move the selected jaw’s oral scan with this voxel box. Applying a box resets both movements.</p>
+<div id="bounds" class="grid"></div><button id="apply">Apply bounds</button>
+</details>
+</section>
+<section class="panel motion">
+<div class="panelhead"><h2>Jaw movement</h2><button id="reset">Reset movement</button></div>
+<div class="tools" id="jawChoice"><button id="mandible" aria-pressed="true">Lower jaw</button><button id="maxilla" aria-pressed="false">Upper jaw</button></div>
+<p class="hint">Patient axes · positive left, posterior, superior. Rotation applies about X, then Y, then Z.</p>
+<div class="motion-columns"><div><h3>Translation · mm</h3><div id="translate" class="grid"></div></div>
+<div><h3>Rotation · degrees</h3><div id="rotate" class="grid"></div></div>
+<label class="slider">Simulated movement <output id="fractionValue">100%</output><input id="fraction" type="range" min="0" max="100" value="100"></label><p class="hint" id="previewHint"></p><div class="result"><h3>Landmark displacement</h3><output id="distance"></output><p id="detail"></p></div></div>
+</section>
+
+</div>
+<p class="hint" id="sliceHint">Click a slice to link all views. Scroll to browse slices. Ctrl + scroll to zoom.</p>
+</aside>
+</main>
+<dialog id="studio" aria-labelledby="studioTitle">
+  <div class="studioBody">
+    <div class="panelhead"><div class="brand"><svg class="studioMark" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.65" aria-hidden="true"><path d="M3 5v7a9 9 0 0 0 18 0V5l-5-2v9a4 4 0 0 1-8 0V3Z"/><path d="M12 16v5M3 9l5-1m8 0 5 1"/></svg><h2 id="studioTitle">Tooth studio</h2></div>
+      <div class="actions"><span id="studioSource"></span><button id="studioClose">Back to viewer</button></div>
+    </div>
+    <div class="actions studioNav">
+      <button data-work="split">1 · Separate crowns</button>
+      <button data-work="roots">2 · Check roots</button>
+      <button data-work="preview">3 · Simulate movement</button>
+      <button data-work="guard">Splint draft</button>
+      <div class="actions">
+        <button data-arch="lower">Lower</button><button data-arch="upper">Upper</button>
+        <select id="studioInput" aria-label="Surface source"><option value="oral">Oral surface</option><option value="cbct">CBCT surface</option></select>
+      </div>
+    </div>
+    <div class="studioGrid">
+      <div class="studioStage">
+        <div id="studioViews">
+          <section><h3 id="studioLeft"></h3><canvas id="scanA" aria-label="Original surface"></canvas></section>
+          <section id="studioResult"><h3 id="studioRight"></h3><canvas id="scanB" aria-label="Proposed positions or shell"></canvas>
+            <canvas id="cutInk" hidden aria-hidden="true"></canvas>
+          </section>
+        </div>
+        <div id="splintContext" hidden>
+          <label><input type="checkbox" id="referenceToggle" checked> <span id="referenceName">CBCT reference</span></label>
+          <input type="range" id="referenceAlpha" min="0" max="100" value="38" aria-label="Reference opacity">
+          <output id="referencePercent">38%</output>
+          <label><input type="checkbox" id="referenceShell" checked> Seat draft</label>
+        </div>
+        <div class="actions" id="studioCamera">
+          <button data-look="arch">Arch</button><button data-look="front">Front</button><button data-look="side">Side</button>
+          <button data-look="inside" id="insideShell">Inside</button>
+          <button id="lessZoom" aria-label="Zoom out">−</button><button id="moreZoom" aria-label="Zoom in">+</button>
+          <button id="cutToggle" hidden aria-pressed="false">Trim edge</button>
+          <div id="cutTools" hidden>
+            <label>Brush diameter <input id="cutSize" type="range" min="1" max="10" step=".5" value="4"><output id="cutSizeText">4 mm</output></label>
+            <button id="undoCut" disabled>Undo cut</button>
+            <button id="clearCuts" disabled>Clear cuts</button>
+          </div>
+          <div id="overlayGroup" hidden>
+            <label><input id="onArch" type="checkbox"> Show on scan</label>
+            <label id="overlayLevel" hidden>Opacity <input id="guardOpacity" type="range" min="10" max="100" step="5" value="65"><output id="opacityText">65%</output></label>
+          </div>
+          <label id="showPair"><input id="bothArches" type="checkbox"> Both jaws</label>
+          <label id="rootVisibility"><input id="showRoots" type="checkbox" checked> CBCT roots</label>
+          <label id="isolateControl"><input id="onlyTooth" type="checkbox"> Selected tooth only</label>
+          <label id="showIds"><input id="regionNumbers" type="checkbox" checked> Region numbers</label>
+        </div>
+        <div id="biteResults" hidden>
+          <div id="motionResults" hidden>
+            <div class="actions" id="balanceLine">
+              <strong id="balanceCounts"></strong>
+              <span id="motionSummary"></span>
+            </div>
+            <div class="actions" id="motionNav">
+              <button id="playBite">Play steps</button>
+              <div class="actions" id="biteSteps" aria-label="Sampled positions in mm"></div>
+            </div>
+          </div>
+          <div class="biteMetrics">
+            <div>Closest gap · before / after<strong id="biteClosest"></strong></div>
+            <div>Minimum sampled wall<strong id="biteMinimum"></strong></div>
+            <div>Near target / covered<strong id="biteNear"></strong></div>
+            <div>Conflict vertices<strong id="biteConflicts"></strong></div>
+          </div>
+          <div class="actions">
+            <button id="mapContacts" aria-pressed="true">Bite gap</button><button id="mapWall" aria-pressed="false">Wall thickness</button><button id="mapCoverage" aria-pressed="false" hidden>Coverage</button>
+            <div class="legend" id="biteKey"></div>
+          </div>
+        </div>
+        <p id="studioMessage" role="status"></p>
+        <div id="rootSummary" hidden>
+          <span id="rootCounts"></span><span id="rootMotion"></span>
+        </div>
+      </div>
+      <div class="studioControls">
+        <div id="aiTools">
+          <div class="actions"><button id="runAI">Run offline AI</button>
+          <select id="segMethod" aria-label="Segmentation method"><option value="geometry">Geometric</option><option value="mirror">ToothSeg · full</option><option value="correct">ToothSeg · quick</option><option value="semantic">Original AI</option></select></div>
+          <p id="aiStatus" role="status"></p>
+          <div id="fusionTools" hidden>
+            <label><input type="checkbox" id="useFusion" checked> Check with aligned oral STL</label>
+            <p class="hint" id="fusionStatus" role="status"></p>
+          </div>
+        </div>
+        <div id="regionTools">
+          <div class="panelhead"><h3 id="regionHeading">Crown regions</h3><span id="regionCount"></span></div>
+          <div id="regionList"></div>
+          <div id="identityReview" hidden>
+            <div class="actions"><label>FDI estimate <select id="fdiEdit"></select></label><button id="resetFdi">Restore AI</button></div>
+            <p class="hint" id="identityDetail"></p>
+            <details><summary>Check numbering gaps</summary><p class="hint" id="numberGaps"></p></details>
+          </div>
+        </div>
+        <div id="splitTools">
+          <div id="boundaryTools">
+          <div class="actions seamTools">
+            <button id="splitAtPoint" aria-pressed="false">Split at contact</button>
+            <button id="undoSplit" disabled>Undo split</button>
+          </div>
+          <p class="hint">Select a region by number. Check each boundary against the scan. Numbers follow the curve from patient right to left.</p>
+          <label class="slider">Crown depth <output id="depthText"></output><input id="regionDepth" type="range" min="3" max="12" step=".25" value="6"></label>
+          <label class="slider">Start of region <output id="cutStartText"></output><input id="cutStart" type="range" step=".1"></label>
+          <label class="slider">End of region <output id="cutEndText"></output><input id="cutEnd" type="range" step=".1"></label>
+          <div class="actions"><button id="divideRegion">Split</button><button id="joinRegion">Merge next</button><button id="autoRegions">Re-detect</button></div>
+          </div>
+          <h3>Correct visible faces</h3>
+          <div class="actions"><select id="faceMode" aria-label="Face correction tool"><option value="rotate">Rotate</option><option value="assign">Paint selected</option><option value="fixed">Paint fixed</option></select>
+            <button id="undoFaces" disabled>Undo paint</button></div>
+          <p class="hint">Painting resets movements on this arch. Changing boundaries also clears paint. Adjust the curve and bite level in the viewer.</p>
+          <div class="actions"><button id="checkRoots" class="primary">Check roots →</button><button id="simulateNext">Simulate</button></div>
+        </div>
+        <div id="rootTools" hidden>
+          <p id="rootWarning" role="status"></p>
+          <label class="slider">Depth from bite <output id="rootDepth"></output><input id="rootLayer" type="range" min="0" step="1"></label>
+          <div class="actions"><button id="nearCrown">− Slice</button><button id="nearTip">+ Slice</button>
+            <label><input type="checkbox" id="rootOverlay" checked> Labels</label>
+          </div>
+          <h3>Correct the current slice</h3>
+          <div class="actions">
+            <select id="rootTool" aria-label="Root editing tool"><option value="pick">Select</option><option value="add">Paint selected</option><option value="erase">Erase</option></select>
+            <button id="rootUndo" disabled>Undo</button>
+          </div>
+          <label class="slider">Brush diameter <output id="rootSizeText">2 mm</output><input type="range" id="rootSize" min=".5" max="6" step=".5" value="2"></label>
+          <button id="excludeRoot">Remove selected root mask</button>
+          <details id="densityTools"><summary>Re-estimate this arch</summary>
+            <label class="hint">Intensity cutoff in scan units <input id="rootCut" type="number" step="any"></label>
+            <p class="hint">Higher cutoffs retain denser voxels. Re-estimating replaces all root edits on this arch.</p>
+            <div class="actions"><button id="runRoots">Apply cutoff</button><button id="autoRoots">Automatic</button></div>
+          </details>
+          <button id="rootNext" class="primary">Simulate movement →</button>
+        </div>
+        <div id="moveTools" hidden>
+          <div class="actions"><button id="smoothArch">Illustrate alignment</button><button id="clearMoves">Reset arch</button></div>
+          <p class="hint">The illustration smooths crown positions and adjusts some rotations. It replaces movements on this arch. Teeth may overlap or leave gaps.</p>
+          <h3>Translation · mm</h3><div class="grid" id="toothShift"></div>
+          <h3>Rotation · degrees</h3><div class="grid" id="toothTurn"></div>
+          <button id="clearOne">Reset selected</button>
+          <label class="slider">Preview <output id="progressText"></output><input type="range" id="toothProgress" min="0" max="100" value="100"></label>
+          <button id="playTeeth" class="primary">Play movement</button>
+        </div>
+        <div id="guardTools" hidden>
+          <h3>Occlusal splint draft</h3>
+          <select id="guardSource" aria-label="Guard input">
+            <option value="registered">CBCT + oral bite pair</option>
+            <option value="single" selected>Aligned STL · single arch</option>
+            <option value="demo">Synthetic bite pair</option>
+            <option value="files">Open bite pair · two STLs</option>
+          </select>
+          <div id="registeredInfo" hidden>
+            <strong id="registrationLabel">Oral scan alignment</strong>
+            <p id="registrationDetail" class="hint"></p>
+            <button id="splintScans">Review oral scans</button>
+          </div>
+          <div id="biteFiles" hidden>
+            <div id="separateFiles">
+            <p class="hint">Use the same recorded bite in mm, with +Z toward the upper jaw. Both files must share coordinates.</p>
+            <div class="actions">
+              <label class="import">Upper STL<input type="file" accept=".stl" id="biteUpper"></label>
+              <label class="import">Lower STL<input type="file" accept=".stl" id="biteLower"></label>
+              <button id="clearBite">Clear</button>
+            </div>
+            <p class="hint" id="biteInputs"></p>
+            </div>
+            <label><input type="checkbox" id="confirmPair"> I verified the same study, shared bite coordinates, axes and fit</label>
+            <p class="hint" id="motionAxes">Movement requires +X toward patient left and −Y forward, with the arch centered on its midline.</p>
+          </div>
+          <div class="actions exportActions"><button id="exportShell" class="primary" disabled>Save draft STL</button>
+            <a id="downloadShell" hidden download>Download STL</a>
+            <button id="loadGuardScan" hidden>Go to oral scans</button></div>
+          <p class="hint sampleExport">Teaching case · Test only · Do not wear</p>
+          <p id="shellReport" role="status"></p>
+          <section id="guardLearning" class="learning" hidden></section>
+          <p id="singleHint" class="hint">Built from the original aligned STL. The simulated movement is excluded.</p>
+          <div id="wrapControl" hidden><label><input type="checkbox" id="shellFull" checked> Anatomical full wrap</label>
+            <p class="hint">Variable trim around the visible crowns. Inspect both last molars and the gum edge in Coverage.</p><p id="coverageLine" role="status"></p>
+          </div>
+          <label class="slider" id="detailControl">Occlusal detail <output id="contourText">100%</output><input id="shellDetail" type="range" min="0" max="100" step="5" value="100"></label>
+          <div id="biteParams" hidden>
+            <label class="slider">Trial separation <output id="liftText"></output><input id="biteLift" type="range" min="0" max="8" step=".1" value="0"></label>
+            <label class="slider">Target gap <output id="gapTargetText"></output><input id="biteGap" type="range" min="0" max="1" step=".05" value="0"></label>
+            <label class="slider">Minimum wall <output id="minWallText"></output><input id="biteWall" type="range" min=".5" max="4" step=".1" value="1.2"></label>
+            <label id="motionSwitch"><input id="motionCheck" type="checkbox" checked> Balance sides &amp; check movements</label>
+            <div id="motionParams">
+              <label class="slider">Forward travel <output id="forwardText"></output><input id="biteForward" type="range" min=".5" max="4" step=".5" value="2"></label>
+              <label class="slider">Travel per side <output id="lateralText"></output><input id="biteLateral" type="range" min=".5" max="4" step=".5" value="2"></label>
+              <label class="slider">Extra opening at end <output id="dropText"></output><input id="biteDrop" type="range" min="0" max="3" step=".1" value="0"></label>
+              <p class="hint">Straight translations from the trial bite. Only sampled positions are checked. Travel and opening are simulation inputs.</p>
+            </div>
+            <p class="hint" id="staticHint" hidden>Static mode checks only the trial bite. Separation shifts the opposing scan along Z.</p>
+          </div>
+          <details id="shellShape" open><summary>Shell shape</summary>
+          <label class="slider">Trim from bite <output id="trimText"></output><input type="range" id="shellTrim" min="2" max="9" step=".2" value="4"></label>
+          <label class="slider">Outer offset <output id="wallText"></output><input type="range" id="shellWall" min=".8" max="4" step=".2" value="1.6"></label>
+          <label class="slider">Relief <output id="gapText"></output><input type="range" id="shellGap" min="0" max="1" step=".1" value=".4"></label>
+          </details>
+          <div class="actions shapeActions"><button id="buildShell">Rebuild</button>
+            <button id="defaultGuard" type="button" hidden>Reset anatomy</button>
+            <label id="opposingToggle" hidden><input id="showOpposing" type="checkbox"> Opposing arch</label></div>
+          <p class="caution">For design review only. Do not wear. Fit, retention, bite contacts, material and manufacturing safety are unverified.</p>
+        </div>
+      </div>
+    </div>
+    <p class="caution" id="studioNote">Unverified crown estimates · No root, bone or facial prediction · For education only</p>
+  </div>
+</dialog>
+<dialog id="patient" aria-labelledby="patientTitle">
+<div class="patientBody">
+  <div class="panelhead"><div class="brand"><span class="logo" aria-hidden="true"></span><h2 id="patientTitle">Patient view</h2></div>
+    <div class="actions"><button id="patientFull">Full screen</button><button id="patientClose">Back to viewer</button></div>
+  </div>
+  <div id="lessons" class="actions">
+    <button data-lesson="align">After orthodontics</button><button data-lesson="guard">Night guard</button><button data-lesson="records">Before &amp; after scans</button><button data-lesson="study">Current study</button>
+    <span id="lessonSource"></span>
+  </div>
+  <div class="lessonIntro"><h3 id="lessonTitle"></h3><p id="lessonText"></p></div>
+  <div class="actions" id="recordTools" hidden>
+    <label class="import">Open before scan<input id="beforeFile" type="file" accept=".stl,.ply,.obj"></label>
+    <label class="import">Open after scan<input id="afterFile" type="file" accept=".stl,.ply,.obj"></label>
+    <label><input type="checkbox" id="linkRecords" checked> Link rotation</label>
+    <button id="clearRecords">Clear pair</button><span id="recordStatus" role="status"></span>
+  </div>
+  <div id="lessonViews">
+    <section><h3 id="lessonLeft"></h3><canvas id="teachingBefore" aria-label="Starting position"></canvas></section>
+    <section><h3 id="lessonRight"></h3><canvas id="teachingAfter" aria-label="Illustrated change"></canvas></section>
+  </div>
+  <div class="lessonBar">
+    <div class="actions" id="playTools"><button id="playLesson">Play</button><button id="wearGuard" aria-pressed="true">Remove guard</button><button id="retainer" aria-pressed="false">Show retainer</button></div>
+    <label class="slider" id="stageControl"><span id="stageLabel"></span><output id="stageValue"></output><input type="range" id="stage" min="0" max="100" value="0" aria-label="Illustration progress"></label>
+    <label class="slider" id="biteControl" hidden>Jaw opening <output id="openingValue">0%</output><input type="range" id="biteOpening" min="0" max="100" value="0" aria-label="Jaw opening in both examples"></label>
+    <div class="actions"><button id="frontView">Front</button><button id="sideView">Side</button><button id="archView">Lower arch</button><button id="resetLesson">Reset view</button></div>
+  </div>
+  <p id="lessonNote"></p>
+  <details id="evidence"><summary>Teaching notes and references</summary>
+    <p>A grinding guard creates a barrier between the tooth surfaces. This illustration uses a simplified hinge. It does not model joint mechanics, muscle activity or symptom relief.</p>
+    <p>Braces and aligners apply forces over time. The sequence illustrates example tooth positions. Actual movement varies. Treatment time, bone response and individual results require clinical assessment.</p>
+    <ul><li>American Association of Orthodontists. What to Expect After Braces Removal. A clear retainer fits over the teeth to help maintain their positions.</li>
+    <li>National Institute of Dental and Craniofacial Research. Bruxism. Mouth guards section.</li>
+    <li>American Association of Orthodontists. How Do Braces Work?</li>
+    <li>Predictability of rotational tooth movement with orthodontic aligners comparing software-based and achieved data. Systematic review and meta-analysis, 2021. PMID 34176358.</li></ul>
+  </details>
+</div>
+</dialog>
+<dialog id="jawTracker" aria-labelledby="trackingTitle">
+  <div class="trackingBody">
+    <div class="panelhead">
+      <h2 id="trackingTitle">Live jaw tracking</h2>
+      <button id="endTracking" autofocus>Close</button>
+    </div>
+    <div class="trackingLayout">
+      <section class="trackingModel">
+        <div class="screen"><canvas id="trackedJaw" aria-label="Illustrative 3D jaw animation"></canvas></div>
+        <div class="actions">
+          <button id="trackFront" aria-pressed="true">Front</button>
+          <button id="trackSide" aria-pressed="false">Side</button>
+          <label><input id="followHead" type="checkbox" checked> Follow head</label>
+          <label id="clipLayersToggle" hidden><input id="clipLayers" type="checkbox"><span id="clipLayersLabel">AI layers</span></label>
+        </div>
+      </section>
+      <section class="trackingPanel">
+        <div id="trackingFeed"><span id="cameraOff">Camera off</span></div>
+        <div id="trackingInfo">
+        <p class="hint" id="trackNoModel" hidden></p>
+        <h3 id="trackState" role="status">Loading local model…</h3>
+        <div id="trackQuality" hidden><span id="frameQuality"></span><span id="trackingRate"></span></div>
+        <p class="hint" id="trackGuide"></p>
+        <progress id="calibration" aria-label="Neutral pose calibration" max="1" value="0" hidden></progress>
+        <button id="enableTracking" class="primary" disabled>Enable camera</button>
+        <div id="captureActions">
+          <button id="recalibrate" hidden>Recalibrate</button>
+          <button id="stopTrackingCamera" hidden>Stop camera</button>
+        </div>
+        <div id="motionSignals" hidden>
+          <label>Opening <meter id="openSignal" min="0" max="1" value="0"></meter></label>
+          <label>Side shift <span id="sideSignal"><i></i></span></label>
+          <label>Forward <meter id="forwardSignal" min="0" max="1" value="0"></meter></label>
+        </div>
+        <p class="hint">Camera frames are processed on this device and discarded. No audio is captured.</p>
+        <p class="hint caution">Illustrative motion only. This animation cannot measure jaw travel or joint position.</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</dialog>
+</body>
+</html>

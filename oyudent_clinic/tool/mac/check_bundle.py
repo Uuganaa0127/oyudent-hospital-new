@@ -1,0 +1,88 @@
+"""Independent ZIP, plist, dual Mach-O and synthetic local API checks."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import plistlib
+import struct
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import zipfile
+
+BASE = "Oyudent Hospital.app/Contents/"
+RES = BASE + "Resources/"
+SOURCE = Path(__file__).resolve().parents[2]
+
+
+def check(ok, detail):
+    if not ok:
+        raise ValueError(detail)
+
+
+def verify(file, pairing=False):
+    with zipfile.ZipFile(file) as z, TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        names = z.namelist()
+        check(len(set(names)) == len(names), "Duplicate paths")
+        info = plistlib.loads(z.read(BASE + 'Info.plist'))
+        version = json.loads(z.read(RES + 'web/version.json'))
+        check(version['version'] == info['CFBundleShortVersionString'], 'Version differs')
+        check(info['NSCameraUsageDescription'] and info['NSLocalNetworkUsageDescription'], 'Missing privacy prompts')
+        check(set(info['NSAppTransportSecurity']['NSExceptionDomains']) == {'127.0.0.1'}, 'Unexpected ATS exception')
+        exe = BASE + 'MacOS/' + info['CFBundleExecutable']
+        check(z.getinfo(exe).external_attr >> 16 == 0o100755, 'Missing executable mode')
+        macho = z.read(exe)
+        check(struct.unpack_from('>II', macho) == (0xcafebabe, 2), 'Missing universal header')
+        for index, expected in enumerate((0x1000007, 0x100000c)):
+            arch, _, offset, size, align = struct.unpack_from('>5I', macho, 8+20*index)
+            check(arch == expected and offset % (1 << align) == 0, 'Misaligned executable')
+            thin = macho[offset:offset+size]
+            check(struct.unpack_from('<II', thin) == (0xfeedfacf, arch), 'Wrong CPU')
+            for literal in (b'WKWebView', b'WKDownloadDelegate', b'127.0.0.1:8791',
+                            b'station=local', b'station=join', b'oyuhospital', b'routes.plist'):
+                check(literal in thin, 'Missing native mode or selector')
+        seal = plistlib.loads(z.read(BASE + '_CodeSignature/CodeResources'))['files2']
+        files = {name for name in names if not name.endswith('/')}
+        check(files == {BASE + name for name in seal} | {exe, BASE+'Info.plist',
+              BASE+'_CodeSignature/CodeResources'}, 'Unsealed resources')
+        routes = plistlib.loads(z.read(RES+'routes.plist'))
+        check(routes['/']['path'] == 'web/index.html', 'Wrong start page')
+        check(routes['/canvaskit/canvaskit.wasm']['mime'] == 'application/wasm', 'Wrong WASM type')
+        check(all(r['path'].startswith('web/') and '..' not in r['path'] for r in routes.values()),
+              'Unexpected demo exposure')
+        for key, digests in seal.items():
+            raw = z.read(BASE+key)
+            check(hashlib.sha256(raw).digest() == digests['hash2'], 'Resource mismatch '+key)
+            if key.startswith('Resources/web/'):
+                check(routes['/'+key[len('Resources/web/'):]]['path'] == key[len('Resources/'):],
+                      'Missing demo route')
+            if key.startswith('Resources/server/'):
+                script = key[len('Resources/server/'):]
+                # Never execute arbitrary code from an unverified archive.
+                check(Path(script).name == script and raw == (SOURCE/'server'/script).read_bytes(),
+                      'Server file differs from the local source')
+                (root/'server').mkdir(exist_ok=True)
+                (root/'server'/script).write_bytes(raw)
+        for item in ('index.html', 'main.dart.js', 'assets/assets/studios/splint.html',
+                     'assets/assets/studios/ortho.html'):
+            asset = root/'web'/item
+            asset.parent.mkdir(parents=True, exist_ok=True)
+            asset.write_bytes(z.read(RES+'web/'+item))
+        subprocess.run([sys.executable, '-I', '-B', '-u', root/'server'/'desktop_app.py', '--check'],
+                       check=True, timeout=35, env={**os.environ,'LOCALAPPDATA':str(root/'support')})
+        if pairing:
+            subprocess.run([sys.executable, '-I', '-B', Path(__file__).with_name('check_pairing.py'),
+                            root/'server'], check=True, timeout=45,
+                           env={**os.environ,'LOCALAPPDATA':str(root/'support')})
+        print('Passed', version['version'], 'x86_64 + arm64,', len(routes),
+              'local routes,', len(seal), 'sealed files, temporary clinic API')
+
+
+if __name__ == '__main__':
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument('zip')
+    parser.add_argument('--pairing', action='store_true', help='Run loopback TLS tests (OpenSSL CLI required)')
+    args = parser.parse_args()
+    verify(args.zip, args.pairing)

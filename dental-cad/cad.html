@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en" data-cad>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src blob:; img-src data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Oyudent CAD · Dental designer</title>
+<link rel="stylesheet" href="cad.css">
+<link rel="stylesheet" href="cad-splint.css">
+<script defer src="engine-wasm.js"></script>
+<script defer src="rust-engine.js"></script>
+<script defer src="surface.js"></script>
+<script defer src="restoration-export.js"></script>
+<script defer src="veneer-generator.js"></script>
+<script defer src="span-generator.js"></script>
+<script defer src="margin-model.js"></script>
+<script defer src="margin.js"></script>
+<script defer src="restoration-trainer.js"></script>
+<script defer src="restoration-shapes.js"></script>
+<script defer src="restoration-design.js"></script>
+<script defer src="restoration-edits.js"></script>
+<script defer src="restoration-studio.js"></script>
+<script defer src="cad-import.js"></script>
+<script defer src="cad-analysis.js"></script>
+<script defer src="cad-cast.js"></script>
+<script defer src="cad-crown.js"></script>
+<script defer src="cad-file.js"></script>
+<script defer src="cad-view.js"></script>
+<script defer src="cad-span.js"></script>
+<script defer src="cad-anatomy.js"></script>
+<script defer src="cad-project.js"></script>
+<script defer src="cad-arch.js"></script>
+<script defer src="cad-library.js"></script>
+<script defer src="cad-dundee.js"></script>
+<script defer src="cad-catalog.js"></script>
+<script defer src="cad-zip.js"></script>
+<script defer src="cad-library-panel.js"></script>
+<script defer src="cad-samples.js"></script>
+<script defer src="cad-incisor.js"></script>
+<script defer src="cad-survey.js"></script>
+<script defer src="cad-splint-survey.js"></script>
+<script defer src="cad-contacts.js"></script>
+<script defer src="cad-prep.js"></script>
+<script defer src="cad-learn.js"></script>
+<script defer src="cad-proposals.js"></script>
+<script defer src="cad-auto.js"></script>
+<script defer src="cad-desktop.js"></script>
+<script defer src="cad-profile.js"></script>
+<script defer src="cad-auto-panel.js"></script>
+<script defer src="cad-order.js"></script>
+<script defer src="cad-setup.js"></script>
+<script defer src="cad-worksite.js"></script>
+<script defer src="cad-repair.js"></script>
+<script defer src="cad-morph.js"></script>
+<script defer src="cad-checks.js"></script>
+<script defer src="cad-fix-panel.js"></script>
+<script defer src="cad-outline.js"></script>
+<script defer src="cad-splint.js"></script>
+<script defer src="cad-splint-tools.js"></script>
+<script defer src="cad-splint-relief.js"></script>
+<script defer src="cad-splint-cross.js"></script>
+<script defer src="cad-splint-motion.js"></script>
+<script defer src="cad-splint-rescan.js"></script>
+<script defer src="cad-splint-regions.js"></script>
+<script defer src="cad-splint-fit.js"></script>
+<script defer src="cad-splint-case.js"></script>
+<script defer src="cad-splint-hotspots.js"></script>
+<script defer src="cad-splint-refine.js"></script>
+<script defer src="cad-splint-inspector.js"></script>
+<script defer src="cad-splint-profile.js"></script>
+<script defer src="cad-splint-ui.js"></script>
+<script defer src="cad-app.js"></script>
+</head>
+<body>
+<div id="initial">Loading the dental studio…</div>
+<header>
+  <div class="brand"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="3.1" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M19 3 4 12v15l15 9 16-9V12L19 3Z"/><path d="m5 12 14 8 15-8M19 20v16M12 8l15 8v8l-8 4-8-5v-7"/></svg><strong>Oyudent <b>CAD</b></strong><small class="release">0.3</small></div>
+  <div class="caseName"><button id="rename" title="Rename case"><span id="title">Posterior crown</span><i data-icon="pen"></i></button><small id="source">Practice</small></div>
+  <div class="actions">
+    <button id="switchSplint" title="Open splint design"><i data-icon="tooth"></i><span>Splint</span></button>
+    <button id="autoDesign" aria-label="Auto design" title="Local proposals and case queue (A)"><i data-icon="magic"></i><span>Auto design</span></button>
+    <button id="libraries" title="3D tooth libraries" aria-label="3D libraries"><i data-icon="library"></i><span>3D libraries</span></button>
+    <button id="new" title="Start a new case"><i data-icon="plus"></i><span>New</span></button>
+    <button id="open" title="Open an Oyudent case or a working scan"><i data-icon="folder"></i><span>Open</span></button>
+    <button id="save" title="Save editable case (Ctrl+S)"><i data-icon="save"></i><span>Save case</span></button>
+    <button id="export" class="primary"><i data-icon="export"></i>Export STL</button>
+    <button id="help" aria-label="Help and shortcuts" title="Help and shortcuts"><i data-icon="help"></i></button>
+  </div>
+</header>
+<nav aria-label="Workflow">
+  <button id="toggleLeft" class="mobile" title="Case panel"><i data-icon="layers"></i></button>
+  <div class="steps" id="steps"></div>
+  <div class="history">
+    <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><i data-icon="undo"></i></button>
+    <button id="redo" title="Redo (Ctrl+Y)" aria-label="Redo"><i data-icon="redo"></i></button>
+  </div>
+  <button id="toggleRight" class="mobile" title="Tool settings"><i data-icon="controls"></i></button>
+</nav>
+<main>
+  <aside id="left">
+    <section><h3>Case setup <button id="order" title="Edit work order">Order ›</button></h3>
+      <label class="field" hidden>Restoration<select id="kind">
+        <option value="crown">Full crown</option><option value="bridge">Bridge</option>
+        <option value="veneer">Veneer</option><option value="rpd">Partial denture</option><option value="cast">Study cast</option>
+      </select></label>
+      <button class="wide secondary" id="changeOrder"></button>
+      <div id="dentition">
+        <div class="row chartHead"><span>Selected teeth</span><small>FDI</small></div>
+        <div id="chart" aria-label="FDI tooth designation"></div>
+      </div>
+    </section>
+    <section><h3>Object list <button id="reveal" title="Show all objects" aria-label="Show all objects"><i data-icon="layers"></i></button></h3>
+      <div id="objects"></div>
+      <button class="wide secondary" id="onlySite">Selected area</button>
+      <button class="wide secondary" id="fixModel"><i data-icon="magic"></i>Auto fix model</button>
+      <button id="addOpp" class="outline"><i data-icon="plus"></i>Opposing scan</button>
+    </section>
+    <section class="model">
+      <h3>Local design</h3>
+      <button id="teach" class="wide secondary"><i data-icon="learning"></i>Local learning <b id="trained">0</b></button>
+      <div class="row"><i data-icon="chip"></i><span id="engine">Geometry</span><button id="model" title="Load or lock a local Crown Trainer model">Model</button></div>
+      <p class="hint" id="engineHint">Local surface fitting</p>
+    </section>
+  </aside>
+  <div id="viewport">
+    <canvas id="view" tabindex="0" aria-label="3D dental design. Drag to orbit, right-drag to pan, wheel to zoom."></canvas>
+    <canvas id="overlay"></canvas>
+    <div class="camera">
+      <button id="orientation" title="View direction"><i data-icon="cube"></i><span id="viewTitle">Perspective</span><i data-icon="down"></i></button>
+      <div id="presets" hidden></div>
+    </div>
+    <div class="viewportTools">
+      <button id="fit" title="Fit whole scan (F)" aria-label="Fit whole scan"><i data-icon="fit"></i></button>
+      <button id="focus" title="Focus design (D)" aria-label="Focus design"><i data-icon="focus"></i></button>
+      <button id="solo" title="Isolate design (I)" aria-label="Isolate design"><i data-icon="tooth"></i></button>
+      <button id="shade" title="Switch between enamel and turquoise" aria-label="Toggle enamel shading"><i data-icon="shade"></i></button>
+      <button id="fullscreen" title="Full screen" aria-label="Full screen"><i data-icon="screen"></i></button>
+    </div>
+    <div id="brush" hidden></div>
+    <div class="tools" id="tools" role="toolbar" aria-label="Viewport tools"></div>
+    <div class="readout" id="readout" hidden></div>
+    <div id="notice" role="status" hidden></div>
+    <div id="drop" hidden>Drop a scan, .oycad case or .oylib / ZIP pack</div>
+  </div>
+  <aside id="right">
+    <div id="inspector"></div>
+    <div class="nextArea"><button id="stepCheck" class="wide"></button><button id="next" class="primary wide"></button></div>
+  </aside>
+</main>
+<footer>
+  <span id="runtime"><i></i>Local</span>
+  <span id="triangles"></span><span id="size"></span>
+  <span class="usage">Research only · No treatment or fabrication</span>
+</footer>
+<input type="file" id="file" hidden accept=".stl,.obj,.ply,.oycad">
+<dialog id="modal" aria-labelledby="dialogTitle">
+  <div class="dialogHead"><h2 id="dialogTitle"></h2><button id="close" aria-label="Close"><i data-icon="close"></i></button></div>
+  <div id="dialogContent"></div>
+</dialog>
+<div id="busy" role="status" hidden></div>
+</body></html>

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Oyudent CAD 0.4.0 · Splint practice guide</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef3f6;color:#182f40;font:16px/1.56 system-ui,sans-serif}
+main{max-width:980px;margin:auto;background:white;padding-bottom:32px}
+header,section,footer{padding:28px 6%}header{background:#122936;color:#fff}
+header small,h2 small{font-size:12px;letter-spacing:1.8px;font-weight:700;color:#73e7d8}
+h1{font-size:clamp(30px,5vw,48px);line-height:1.09;margin:20px 0;letter-spacing:-1.4px}
+header p{color:#d3e4ec;max-width:720px}nav{display:flex;flex-wrap:wrap;gap:10px 26px}
+nav a{color:#81eddb;font-weight:600;font-size:14px}a{color:#096b78;text-underline-offset:3px}
+section{border-bottom:1px solid #d5e1e7}h2{font-size:24px;line-height:1.25;margin:0 0 18px}
+h2 small{color:#137870;display:block;margin-bottom:7px}p{margin:10px 0}ol{padding-left:24px}
+li{margin-bottom:13px}li::marker{color:#127e79;font-weight:bold}strong{color:#113d50}
+aside{background:#fff5e3;border-left:4px solid #c58a32;padding:12px 16px;margin-top:16px}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;border-bottom:1px solid #d0e1e5;padding:10px 7px}
+th:first-child,td:first-child{text-align:left}th{background:#eef6f6}
+td:last-child{width:33%}.bar{display:block;height:7px;background:#e5eff1;margin-top:6px;border-radius:2px}
+.bar:before{display:block;content:"";background:#138880;width:var(--w);height:100%;border-radius:2px}
+code{font-size:14px;overflow-wrap:anywhere;background:#edf4f5;padding:2px 4px}
+footer,.foot{font-size:13px;color:#516876}.sources li{font-size:14px}
+@media(max-width:580px){header,section{padding:22px 5%}td,th{font-size:12px;padding:7px 3px}}
+@media print{body{background:#fff;font-size:11pt}header{background:white;color:#102936}header p,header small{color:#1c5361}nav{display:none}li,aside,table{break-inside:avoid}h2{break-after:avoid}}
+</style>
+<main>
+<header><small>OYUDENT CAD &nbsp; / &nbsp; 0.4.0 &nbsp; / &nbsp; RESEARCH &amp; TRAINING</small>
+<h1>Design and check a splint</h1>
+<p>Use the upper-arch teaching case to compare insertion paths, control block-out, protect a finished surface and review the geometry. The opposing arch is positioned for illustration.</p>
+<nav><a href="#exercise">Practice</a><a href="#results">U01 results</a><a href="#checks">Review</a><a href="#sources">Research</a></nav></header>
+<section id="exercise">
+<h2><small>01 &nbsp; / &nbsp; PRACTICE</small>Start from the saved shell</h2>
+<ol>
+<li>Extract the practice ZIP. Choose <strong>Open</strong> in the Splint window and select <code>U01-Upper-Study.oysplint</code>. Keep an untouched copy of the original. Use <strong>F</strong> to fit and <strong>I</strong> to isolate the splint.</li>
+<li>In <strong>Insertion</strong>, choose <strong>Side view</strong> and rotate. Blue shows vertices up to the axial shadow cutoff, amber extends to twice that depth and red exceeds twice the cutoff. Gray means no measurement. Hover to read a vertex. The cutoff affects the display and ranking only.</li>
+<li>Try <strong>Compare nearby tilts</strong>. It ranks up to nine directions by the fraction of hidden plus unmeasured vertices. The scan base, gingiva and sampling density can change this ranking. Cancel the axis change during this exercise to preserve the existing border.</li>
+<li>Return to <strong>Shell → Compare block-out</strong>. Select a trial row and inspect the before and after measurements. Use <strong>Apply trial</strong> to keep a compatible transfer of relief, locks and relative sculpt changes. Undo with Ctrl+Z or Cmd+Z. The direct slope slider rebuilds the shell and asks before discarding edits.</li>
+<li>Choose <strong>Add relief</strong> and brush the fitting side. This raises both surfaces in the insertion direction. <strong>Erase</strong> removes added lift, down to the generated baseline. The 1.50 mm cap is a software bound. Inspect the nearest wall, the section profile and the bite again.</li>
+<li>In <strong>Sculpt</strong>, paint a purple protected patch. Try <strong>Groove</strong> across its edge, then undo. <strong>Polish</strong> lowers local peaks and <strong>Fill</strong> raises hollows. Use the bracket keys for radius, right-drag to rotate and Shift-drag to pan. The outer brushes respond to stylus pressure.</li>
+</ol>
+<aside>Changing the insertion axis clears the border and shell after confirmation. Custom slope, relief or locks require version 0.4.0 or later to reopen. Use de-identified teaching material. Case files are unencrypted.</aside>
+</section>
+<section id="results">
+<h2><small>02 &nbsp; / &nbsp; TEST CASE U01</small>What changes when the slope changes?</h2>
+<p>The same border, clearance, pitch, orientation and relative exterior edits were used in all three builds. The slope limits axial rise per millimetre along projected mesh edges. A lower value spreads the lift farther.</p>
+<table>
+<thead><tr><th>Slope<br>mm/mm</th><th>Mean lift<br>mm</th><th>Rim P95<br>mm</th><th>Sites over<br>0.50 mm</th><th>Projected area over<br>0.50 mm in mm²</th></tr></thead>
+<tbody>
+<tr><td>2.3</td><td>0.188</td><td>0.440</td><td>200</td><td>11.70<span class="bar" style="--w:100%"></span></td></tr>
+<tr><td><strong>3.8 · saved</strong></td><td>0.142</td><td>0.275</td><td>62</td><td>3.04<span class="bar" style="--w:26%"></span></td></tr>
+<tr><td>5.7</td><td>0.124</td><td>0.206</td><td>54</td><td>2.39<span class="bar" style="--w:20.5%"></span></td></tr>
+</tbody></table>
+<p class="foot">Rim P95 is the 95th percentile of unsigned nearest distances from rim sites to the working scan. The 0.50 mm flag is an inspection threshold used by this software. Site counts vary with mesh density. Bars show projected area relative to the largest row.</p>
+<p>All three builds had a minimum sampled wall of 1.566 mm and no detected intersections with the opposing arch across the 13 simulated positions. Opposing geometry covered only <strong>50.2% of exterior sites</strong> in every pose, equivalent to <strong>48.4% of projected area</strong>. The other sites had incomplete or absent data.</p>
+<aside>These figures describe this teaching case only. A lower gap alone cannot establish retention, seating or a preferred slope. No measured bite, patient motion or physical appliance was used.</aside>
+</section>
+<section id="checks">
+<h2><small>03 &nbsp; / &nbsp; REVIEW</small>Check geometry from three perspectives</h2>
+<p><strong>Regions.</strong> Review divides the projected footprint into three equal X intervals in the insertion frame. Near includes sampled gaps from zero through the selected target. Overlap indicates a negative gap. Select a zone to inspect it. The three zones carry no tooth or patient-side labels. The Overview also tests projected triangle intersections between vertices.</p>
+<p><strong>Jaw CSV.</strong> Load <code>U01-simulated-poses.csv</code> to exercise the importer. It contains 13 synthetic poses. View the minimum across frames, then choose Worst frame or move the frame control. These poses are separate from the built-in simulated paths. No cuts are made from this file.</p>
+<p>For other recordings supply 1–64 rows, up to 64 KiB, in this column order.</p>
+<p><code>time_ms,r00,r01,r02,tx,r10,r11,r12,ty,r20,r21,r22,tz</code></p>
+<p>Times increase strictly. Each row is an absolute, right-handed rigid transform of the original opposing arch into the fixed working scan’s native coordinates in mm. Use column vectors with q = Rp + t. Include the opening. For a lower splint, move the upper arch relative to the lower. Convert and register device data outside the app first. Frames are evaluated individually without interpolation.</p>
+<p><strong>Rescan.</strong> Use the supplied <code>U01-CAD-reference.stl</code> as a software check against the unchanged U01 case. Deviation should be near zero. Apply a block-out trial, then reload the same STL to see how the design changed. This reference is a digital export and provides no evidence of manufacturing accuracy.</p>
+<p>For a real comparison, import an externally aligned scan of the complete appliance in its original coordinate system. The limit is 500,000 vertices and 500,000 triangles. RMS is root mean square distance. P95 shows the 95th percentile. Over reports the share above the selected limit. Unsigned distances cannot distinguish material excess from loss. Check scan completeness, alignment and noise in both directions.</p>
+<aside>Use <strong>Save review JSON</strong> before editing or closing a case to retain the comparison summaries. Imported frames and rescans are session-only. <strong>Save case</strong> retains the editable design, relief and protection.</aside>
+</section>
+<section id="sources">
+<h2><small>04 &nbsp; / &nbsp; RESEARCH</small>Evidence behind the checks</h2>
+<p>Selected research published from 29 December 2023 through 29 December 2026. This focused review informed the engineering choices. No cited study evaluated Oyudent CAD.</p>
+<ol class="sources">
+<li><a href="https://doi.org/10.3390/polym16121714">Saadat Sarmadi et al. · Polymers, 2024</a>. A laboratory comparison of 192 devices found that the fabrication process, build angle and artificial aging affected accuracy. This motivates checking the manufactured surface separately.</li>
+<li><a href="https://doi.org/10.1111/jopr.13989">Cheong et al. · Journal of Prosthodontics, 2025</a>. A 12-participant comparison used optical tracking, conventional tracking and average articulator settings. The small sample limits generalization. The app keeps imported poses separate from simulated movement.</li>
+<li><a href="https://doi.org/10.12659/MSM.947342">Assiri et al. · Medical Science Monitor, 2025</a>. Pull-off forces varied across fabrication methods. The software measures axial shadow depth and geometric lift without predicting retentive force.</li>
+<li><a href="https://doi.org/10.1016/j.cviu.2025.104527">Tomaka et al. · Computer Vision and Image Understanding, 2025</a>. A preclinical workflow related positioning splints to a defined jaw transformation. The CSV convention makes the reference frame explicit.</li>
+<li><a href="https://doi.org/10.17816/dent716142">Erokhin et al. · Russian Journal of Dentistry, 2026</a>. A study of 20 cases reported regional differences between virtual and clinical contacts. The app’s three geometric zones help locate discrepancies and have no clinical interpretation by themselves.</li>
+<li><a href="https://doi.org/10.1186/s12903-026-10360-z">Arslan Acicbe and Diken Turksayar · BMC Oral Health, 2026</a>. In a DLP experiment, the printing conditions associated with the smallest CAD deviation and the smallest internal gap differed. The software reports these types of distance separately. Printer layer height is a different variable from CAD clearance.</li>
+</ol>
+</section>
+<footer>Oyudent CAD 0.4.0 · Research and training only. No clinical or manufacturing validation. The U01 teaching arches derive from <a href="https://github.com/ZoliQua/Dental-CBCT-Viewer/tree/325103206c216042d1c1c627712e6e5e4457f883/public/sample-io">DenCT sample meshes by Zoltán Dul</a>, adapted for demonstration. See the included license and study credits.</footer>
+</main>
+</html>

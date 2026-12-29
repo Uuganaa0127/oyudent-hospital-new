@@ -1,0 +1,32 @@
+<!doctype html><html lang="mn"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Oyudent Hospital</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px 'Segoe UI',sans-serif;color:#142742;background:radial-gradient(ellipse at top left,#e2eeff,transparent 58%),#f4f7fb;min-height:100vh;display:grid;place-items:center}
+main{width:min(100% - 70px,1000px);margin:34px 0}header,footer,.select,.brand{display:flex;align-items:center;gap:12px}header,footer{justify-content:space-between}.brand{font-size:22px;font-weight:700;letter-spacing:-.7px}svg{width:40px}.brand span{font-weight:400;color:#59708c}
+h1{font-size:clamp(29px,3.6vw,44px);letter-spacing:-1.5px;margin:40px 0 9px;line-height:1.17}p{margin:0 0 23px;line-height:1.55;color:#536882}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}article{padding:24px;border:1px solid #dce6f1;background:white;border-radius:22px;display:flex;flex-direction:column;align-items:flex-start;box-shadow:0 5px 13px #2b498807}
+article p{font-size:15px;flex:1;margin:9px 0 22px}
+h2{font-size:21px;margin:0;display:flex;align-items:center;gap:12px;letter-spacing:-.4px}
+i{font:700 14px 'Segoe UI';color:#235bca;background:#ebf2ff;border-radius:10px;padding:10px 11px}article:nth-child(2){border-color:#adc8ff}
+article:nth-child(3) i{background:#e0f7f3;color:#077962}article:nth-child(4) i{background:#f1eaff;color:#7251ab}
+button,select{appearance:auto;background:#eaf1ff;color:#16469f;font:600 15px 'Segoe UI';border-radius:11px;cursor:pointer;padding:11px 17px;border:0}select{background:#fff;border:1px solid #cad7ea;color:#233651;padding:10px;min-width:140px;max-width:100%}
+article:nth-child(2) button{background:#2257c8;color:white}article:nth-child(3) button{background:#0a7863;color:white}article:nth-child(4) button{background:#f1eaff;color:#604199}button:hover{filter:brightness(.94)}button:disabled{opacity:.55;cursor:wait}.select{flex-wrap:wrap}header button{border:1px solid #d4dfee;background:white}footer{font-size:14px;color:#536882;margin-top:23px}#msg{font-weight:600;color:#8c4013;margin-top:14px}#msg:empty{display:none}
+@media(max-height:760px){h1{margin-top:20px;font-size:32px}article{padding:18px}article p{margin-bottom:14px}main{margin:20px 0}footer{margin-top:14px}}
+</style><main><header><div class="brand"><svg viewBox="0 0 40 40"><path fill="#2658c8" d="M19.9 5.2C28-.2 39 3.5 37.2 15C36.1 22.7 32.6 37.7 27 37.7C23.4 37.7 25.3 22.8 20.5 22.4C15.9 22.1 17.1 37.6 12.8 37.6C8.4 37.6 4.7 25 3 16.2C.7 5.8 9.7-.5 19.9 5.2Z"/><path fill="#78b2ff" d="M3 16.2C.7 5.8 9.7-.5 19.9 5.2C23.6 7.4 26.5 9.8 31.6 9C20.2 19.3 14.8 4.9 3 16.2Z"/></svg>Oyudent <span>Hospital</span></div><button id="lang">English</button></header>
+<h1 data-en="How will you use this computer?">Энэ компьютерийг хэрхэн ашиглах вэ?</h1>
+<p data-en="Set up your clinic once on the main PC. Connect the other four computers to the same patient records.">Үндсэн компьютерт эмнэлгээ нэг удаа бүртгэнэ. Бусад дөрвөн компьютер нэг бүртгэлтэй ажиллана.</p>
+<div class="grid">
+<article><h2><i>01</i><span data-en="This computer">Энэ компьютер</span></h2><p data-en="Create the first administrator or sign in locally. Then reopen the app to start the main server.">Эхний админыг үүсгэх эсвэл дотоод бүртгэлд нэвтрэх. Үндсэн серверийг эхлүүлэхдээ програмыг дахин нээнэ үү.</p><button data-mode="local" data-en="Set up or sign in →">Бүртгэх эсвэл нэвтрэх →</button></article>
+<article><h2><i>02</i><span data-en="Main server">Үндсэн сервер</span></h2><p data-en="Choose your clinic network and save the connection file. Keep this PC running for workstations and phone photos.">Эмнэлгийн сүлжээний IP хаягийг сонгоод холболтын файлыг хадгална. Бусад компьютер болон утас холбогдох үед нээлттэй байлгана.</p><div class="select"><select aria-label="IPv4" id="ip"><!--IPS--></select><button data-mode="main" data-en="Start server →">Сервер асаах →</button></div></article>
+<article><h2><i>03</i><span data-en="Workstation">Ажлын компьютер</span></h2><p data-en="On each of the four PCs, choose the .oyuhospital file from your main server and sign in with your own account.">Дөрвөн компьютер тус бүр дээр үндсэн серверээс авсан .oyuhospital файлыг сонгоод өөрийн эрхээр нэвтэрнэ үү.</p><button data-mode="join" data-en="Connect to clinic →">Эмнэлэгт холбогдох →</button></article>
+<article><h2><i>✦</i><span data-en="Explore the apps">Аппуудтай танилцах</span></h2><p data-en="Try booking, Smile AI, Auto Splint, HandCue and Ortho with separate demo records. No network needed.">Туршилтын мэдээллээр цаг захиалга, Smile AI, Auto Splint, HandCue болон Ortho-г сүлжээгүй ашиглана.</p><button data-mode="demo" data-en="Open demo →">Туршиж үзэх →</button></article>
+</div><div id="msg" role="status"></div>
+<footer><span data-en="Test build · Use fictional records and sample images only.">Туршилтын хувилбар · Зөвхөн зохиомол бүртгэл, жишээ зураг ашиглана уу.</span><b>0.3.0</b></footer></main>
+<script>
+let en=false;const q=s=>document.querySelector(s),ui=document.querySelectorAll('[data-en]'),buttons=document.querySelectorAll('button');
+ui.forEach(el=>el.dataset.mn=el.textContent);
+q('#lang').onclick=()=>{en=!en;document.documentElement.lang=en?'en':'mn';q('#lang').textContent=en?'Монгол':'English';ui.forEach(el=>el.textContent=el.dataset[en?'en':'mn']);q('#msg').textContent=''};
+const messages={cancel:['',''],ip:['Сүлжээний дотоод IPv4 хаягийг сонгоно уу.','Connect to the clinic LAN and select its private IPv4 address.'],setup:['Эхлээд энэ компьютерт админыг үүсгэнэ үү.','Choose This computer and create an administrator first.'],join:['Серверийн холболт, файл болон сүлжээг шалгана уу.','Check the connection file and network. The main server must be running.'],error:['Бусад хувилбарыг хаагаад сүлжээ, холболтын тохиргоог шалгана уу.','Close any other previews. Check that the selected address and local ports are available.']};
+window.chrome.webview.addEventListener('message',e=>{buttons.forEach(el=>el.disabled=false);q('#msg').textContent=(messages[e.data]||messages.error)[+en]});
+document.querySelectorAll('[data-mode]').forEach(el=>el.onclick=()=>{buttons.forEach(b=>b.disabled=true);q('#msg').textContent=en?'Opening workspace…':'Ачаалж байна…';const mode=el.dataset.mode;window.chrome.webview.postMessage(mode+(mode==='main'?' '+q('#ip').value:''))});
+</script></html>

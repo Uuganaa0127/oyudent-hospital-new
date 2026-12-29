@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'">
+<title>Oyudent · Smile AI</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111d30;color:#f9fbff;font:15px system-ui,sans-serif;text-align:center}
+main{max-width:880px;margin:auto;padding:20px}header{display:flex;justify-content:space-between;align-items:center;gap:14px}strong{font-size:18px}
+section{margin:18px 0;border-radius:18px;overflow:hidden;display:grid;place-items:center;background:#091221;height:min(55vh,540px)}
+canvas,video{max-width:100%;max-height:min(55vh,540px);object-fit:contain}p{line-height:1.5;color:#cedaf0}
+button{font:600 14px system-ui;cursor:pointer;color:white;background:#2d405f;border:1px solid #486184;border-radius:10px;min-height:44px;padding:10px 18px;margin:4px}
+button.primary{background:#376bea;border-color:#376bea}button:disabled{opacity:.5;cursor:wait}button:hover{filter:brightness(1.12)}
+[hidden]{display:none}small{color:#acc0da}
+</style>
+<main>
+<header><strong>Oyudent　·　Smile AI</strong><small id="privacy"></small></header>
+<section><video id="video" autoplay muted playsinline hidden></video><canvas id="photo" hidden></canvas><span id="hint"></span></section>
+<p id="status" role="status"></p>
+<input id="file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+<button id="camera" class="primary"></button><button id="snap" class="primary" hidden></button>
+<button id="send" class="primary" hidden></button><button id="retry" hidden></button>
+<button id="open"></button><button id="close"></button>
+</main>
+<script>
+'use strict';
+const params=new URLSearchParams(location.search), framed=window.parent!==window;
+const mn=params.get('lang')==='mn', t=(en,m)=>mn?m:en;
+document.documentElement.lang=mn?'mn':'en';
+const el=id=>document.getElementById(id), video=el('video'), photo=el('photo');
+const buttons=['camera','open','send','retry','snap','close'];
+el('privacy').textContent=t('On this device · No audio','Энэ төхөөрөмж дээр · Дуу бичихгүй');
+el('hint').textContent=t('Use a front-facing smile photo','Эгц урдаас авсан инээмсэглэлийн зураг сонгоно уу');
+el('camera').textContent=t('Start camera','Камер асаах');
+el('open').textContent=t('Open photo','Зураг нээх');
+el('snap').textContent=t('Take photo','Зураг авах');
+el('retry').textContent=t('Retake','Дахин авах');
+el('send').textContent=t('Use this photo','Энэ зургийг ашиглах');
+el('close').textContent=t('Cancel','Цуцлах');
+const statusText=s=>el('status').textContent=s;
+let stream, finished=false, generation=0, timeout, heartbeat;
+function stop(){
+  generation++;
+  if(stream) stream.getTracks().forEach(track=>track.stop());
+  video.srcObject=null;
+  stream=null;
+}
+function state(mode){
+  for(const id of buttons) el(id).hidden=!({
+    ready:['camera','open','close'],live:['snap','close'],photo:['send','retry','open','close'],
+    waiting:['close'],busy:['close'],done:[]
+  }[mode].includes(id));
+  video.hidden=mode!=='live';
+  photo.hidden=mode!=='photo' && mode!=='busy';
+  el('hint').hidden=mode!=='ready';
+}
+function reset(){
+  stop();
+  photo.width=1;
+  photo.height=1;
+  state('ready');
+  statusText(t('Center one face in good light. Smile with upper teeth visible.','Гэрэл сайтай газар нэг хүн эгц харж, дээд шүдээ ил гарган инээнэ.'));
+}
+async function start(){
+  reset();
+  state('waiting');
+  statusText(t('Allow camera access to continue.','Камер ашиглахыг зөвшөөрнө үү.'));
+  const id=generation;
+  try{
+    const media=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:1920},height:{ideal:1080}},audio:false});
+    if(finished||id!==generation){media.getTracks().forEach(track=>track.stop());return;}
+    stream=media;video.srcObject=media;
+    await video.play();
+    if(id!==generation) return;
+    state('live');statusText(t('Look straight ahead and smile.','Эгц урагшаа харж инээнэ үү.'));
+  }catch(e){
+    if(id!==generation)return;
+    reset();statusText(t('Camera unavailable. Check permissions or open a photo.','Камер ашиглах боломжгүй. Зөвшөөрлөө шалгах эсвэл зураг нээнэ үү.'));
+  }
+}
+function draw(image,w,h){
+  if(!w || !h)return;
+  const scale=Math.min(1,1800/Math.max(w,h));
+  photo.width=Math.max(1,Math.round(w*scale));
+  photo.height=Math.max(1,Math.round(h*scale));
+  const ctx=photo.getContext('2d');
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,photo.width,photo.height);ctx.drawImage(image,0,0,photo.width,photo.height);
+  stop();state('photo');
+  statusText(t('Use this photo to locate the smile locally.','Инээмсэглэлийг энэ төхөөрөмж дээр илрүүлнэ.'));
+}
+const base=framed?new URL('../../../jaw/vendor/mediapipe/',location.href):new URL('model/',location.href);
+async function locate(){
+  if(!globalThis.Vision){
+    await new Promise((ok,bad)=>{
+      const s=document.createElement('script');
+      s.src=new URL('vision_bundle.js',base);s.onload=ok;s.onerror=bad;document.head.appendChild(s);
+    });
+  }
+  const files=await Vision.FilesetResolver.forVisionTasks(base.href.slice(0,-1));
+  const detector=await Vision.FaceLandmarker.createFromOptions(files,{
+    baseOptions:{modelAssetPath:new URL('face_landmarker.task',base).href,delegate:'CPU'},
+    runningMode:'IMAGE',numFaces:2
+  });
+  try{
+    const faces=detector.detect(photo).faceLandmarks;
+    if(faces.length>1)return 'multiple';
+    if(!faces.length)return '';
+    const face=faces[0], l=face[78],r=face[308],u=face[13],d=face[14];
+    const span=Math.hypot(r.x-l.x,(r.y-l.y)*photo.height/photo.width);
+    const angle=Math.atan2((r.y-l.y)*photo.height,(r.x-l.x)*photo.width);
+    const height=(d.y-u.y);
+    if(span<.04||span>.99||height<.009||Math.abs(angle)>.55)return '';
+    return JSON.stringify([(l.x+r.x)/2,u.y+height*.38,span*.89,height*.74,angle]);
+  }finally{detector.close();}
+}
+function finish(message){
+  finished=true;stop();clearTimeout(timeout);clearInterval(heartbeat);
+  photo.width=1;photo.height=1;state('done');
+  statusText(message);
+}
+function notify(data){
+  window.parent.postMessage({smile:params.get('session'),...data},location.origin);
+}
+async function cancel(){
+  if(finished)return;
+  finish(t('Session closed. Return to Oyudent.','Хаагдлаа. Oyudent руу буцна уу.'));
+  if(framed)notify({cancel:true});
+  else await fetch('cancel',{method:'POST'}).catch(()=>{});
+}
+el('send').onclick=async()=>{
+  state('busy');statusText(t('Locating the smile on this device…','Инээмсэглэлийг илрүүлж байна…'));
+  try {
+    const fit=await Promise.race([locate().catch(()=>''),new Promise(ok=>setTimeout(()=>ok(''),15000))]);
+    if(finished)return;
+    if(fit==='multiple'){
+      reset();statusText(t('Choose a photo of one person.','Нэг хүний зураг сонгоно уу.'));return;
+    }
+    const blob=await new Promise(ok=>photo.toBlob(ok,'image/jpeg',.95));
+    if(finished)return;
+    if(framed)notify({fit,photo:await blob.arrayBuffer()});
+    else {
+      const response=await fetch('capture',{method:'POST',headers:{'X-Smile-Fit':fit},body:blob});
+      if(!response.ok)throw Error();
+    }
+    finish(t('Photo ready. Return to Oyudent and close this tab.','Зураг бэлэн боллоо. Oyudent руу буцаж энэ цонхыг хаана уу.'));
+  }catch(e){
+    finish(t('Could not transfer photo. Reopen the camera from Oyudent.','Зураг дамжсангүй. Oyudent дээрээс камерыг дахин нээнэ үү.'));
+  }
+};
+el('camera').onclick=start;
+el('retry').onclick=reset;
+el('open').onclick=()=>el('file').click();
+el('file').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';
+  if(!f)return;
+  try{
+    if(f.size>24*1024*1024 || !['image/jpeg','image/png','image/webp'].includes(f.type))throw Error();
+    const id=generation;
+    const image=await createImageBitmap(f);
+    if(!finished&&id===generation)draw(image,image.width,image.height);
+    image.close();
+  }catch(e){statusText(t('Choose a JPEG, PNG or WebP under 24 MB.','24 МБ хүртэл JPEG, PNG эсвэл WebP зураг сонгоно уу.'));}
+};
+el('snap').onclick=()=>draw(video,video.videoWidth,video.videoHeight);
+el('close').onclick=cancel;
+window.addEventListener('pagehide',cancel);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&stream)reset();});
+timeout=setTimeout(cancel,180000);
+if(!framed)heartbeat=setInterval(async()=>{
+  if(finished)return;
+  try{
+    const res=await fetch('ping');
+    if(res.ok)return;
+  }catch(e){}
+  if(!finished)finish(t('Camera session ended.','Камерын холболт дууссан.'));
+},3000);
+reset();
+</script>
+</html>

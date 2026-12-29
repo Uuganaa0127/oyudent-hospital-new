@@ -1,0 +1,865 @@
+"""Oyudent shared test workspace. Only listens on this machine, for fictional data."""
+import argparse
+from contextlib import closing
+import hashlib
+import hmac
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import sqlite3
+import sys
+import time
+from collections import defaultdict
+from datetime import datetime, timezone
+
+ROLES = {
+    'admin': 'team hr schedule patients records care billing stock lab portal dashboard assistant catalog',
+    'doctor': 'schedule patients records care stock lab dashboard assistant',
+    'reception': 'schedule patients assistant',
+    'billing': 'billing portal',
+    'lab': 'lab',
+    'stock': 'stock',
+    'patient': 'portal',
+}
+TABLES = {'employees':'hr', 'leaveRequests':'hr', 'coordination':'records',
+          'staffing':'hr', 'tailan':'team', 'annualResources':'team', 'attendance':'hr', 'history':'records', 'files':'records', 'plans':'care', 'invoices':'billing',
+          'payments':'billing', 'reminders':'portal', 'stock':'stock', 'usage':'stock', 'lab':'lab'}
+SHARED = ('patients', 'history', 'files')
+MAX_FILE = 128 * 1024**2
+MAX_MONEY = 999999999999
+MAX_UNITS = 999999999
+DURATIONS = (15, 30, 45, 60, 90, 120)
+LAB_NEXT = {'Prescribed': 'In production', 'In production': 'Received', 'Received': 'Fitted'}
+FILE_TYPES = {'cbct': ('zip', 'dcm', 'dicom'), 'upper': ('stl', 'obj', 'ply'),
+              'lower': ('stl', 'obj', 'ply'), 'photo': ('jpg', 'jpeg', 'png', 'webp'),
+              'document': ('pdf',)}
+PATIENT_PRIVATE = dict(birthDate=None, gender='', address='', emergency='', allergies='', medicalNotes='')
+DOCTOR_FIELDS = dict(specialty='', room='', phone='', email='')
+VISIT_FIELDS = dict(startedAt=None, endedAt=None, checkedInAt=None, examined=[])
+LOCKED = ('tailan', 'annualResources', 'payments', 'invoices', 'entries', 'usage', 'history', 'files', 'reminders')
+
+class Problem(Exception):
+    def __init__(self, message, status=400):
+        super().__init__(message)
+        self.status = status
+
+def check(ok, message='Check the submitted record.', status=400):
+    if not ok:
+        raise Problem(message, status)
+
+def number(value, minimum=1, maximum=2**53-1):
+    check(type(value) is int and minimum <= value <= maximum)
+    return value
+
+def text(value, optional=False):
+    check(isinstance(value, str) and (optional or value.strip()))
+    return value
+
+def fields(row, required, optional=''):
+    check(isinstance(row, dict))
+    for name in required.split():
+        text(row.get(name))
+    for name in optional.split():
+        text(row.get(name), optional=True)
+
+def date(value, day=False):
+    # Dart emits local dates, local timestamps, or UTC timestamps ending in Z.
+    check(isinstance(value, str) and re.fullmatch(
+        r'\d{4}-\d\d-\d\d' if day else
+        r'\d{4}-\d\d-\d\d(?:T\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)?)?', value),
+        'Check the date.')
+    try:
+        return datetime.fromisoformat(value.replace('Z', '+00:00'))
+    except ValueError:
+        raise Problem('Check the date.') from None
+
+def tooth(value):
+    check(type(value) is int and 1 <= value // 10 <= 4 and 1 <= value % 10 <= 8,
+          'Choose a valid permanent tooth.')
+
+def without(row, *keys):
+    return {k:v for k,v in row.items() if k not in keys}
+
+def normalize(data):
+    """Mirror optional fields emitted by Clinic.decode().encode()."""
+    for table, defaults in (('patients', PATIENT_PRIVATE), ('doctors', DOCTOR_FIELDS),
+                            ('visits', VISIT_FIELDS), ('entries', {'visitId': None})):
+        check(isinstance(data.get(table), list))
+        for row in data[table]:
+            check(isinstance(row, dict))
+            for k, default in defaults.items():
+                if row.get(k) is None:
+                    row[k] = default
+    return data
+
+def request_module():
+    # Import lazily so the invitation handlers can reuse the API validators
+    # when run as a module or via the standalone preview launcher.
+    if __package__:
+        from . import doctor_requests
+    else:
+        import doctor_requests
+    return doctor_requests
+
+def init(path):
+    with closing(sqlite3.connect(path)) as db:
+        db.executescript("""
+          PRAGMA journal_mode=WAL;
+          CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY, rev INTEGER, shared TEXT);
+          CREATE TABLE IF NOT EXISTS branches(id INTEGER PRIMARY KEY, name TEXT UNIQUE COLLATE NOCASE, data TEXT);
+          CREATE TABLE IF NOT EXISTS accounts(user TEXT PRIMARY KEY COLLATE NOCASE, salt BLOB, password BLOB,
+                              role TEXT, branch INTEGER, patient INTEGER, active INTEGER DEFAULT 1);
+          CREATE TABLE IF NOT EXISTS sessions(key TEXT PRIMARY KEY, user TEXT, expires INTEGER);
+          CREATE TABLE IF NOT EXISTS files(key TEXT PRIMARY KEY, branch INTEGER, owner TEXT, scope TEXT, data BLOB);
+          CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, date TEXT, user TEXT, branch INTEGER, action TEXT);
+        """)
+        request_module().init_requests(db)
+        db.commit()
+
+def password_hash(password, salt):
+    return hashlib.pbkdf2_hmac('sha256',password.encode(),salt,600000)
+
+def audit(db,user,branch,event):
+    db.execute("INSERT INTO events(date,user,branch,action) VALUES(datetime('now'),?,?,?)",(user,branch,event))
+
+def snapshot(db,branch):
+    record=db.execute("SELECT data FROM branches WHERE id=?",(branch,)).fetchone()
+    check(record, 'Unknown branch.',404)
+    rev,shared=db.execute("SELECT rev,shared FROM settings WHERE id=1").fetchone()
+    return rev,normalize({**json.loads(record[0]),**json.loads(shared)})
+
+def account(db,data,role,branch,patient):
+    user=text(data.get('user')).strip()
+    password=text(data.get('password'))
+    check(2<=len(user)<=64 and 12<=len(password)<=256 and password.strip(),
+          'Use a name with at least 2 characters and a password of 12–256 characters.')
+    check(text(role) in ROLES and (role=='patient')==(patient is not None))
+    if role=='patient':
+        number(patient)
+        check(any(p['id']==patient for p in snapshot(db,branch)[1]['patients']),'Choose a patient in this branch.')
+    salt=secrets.token_bytes(24)
+    db.execute("INSERT INTO accounts(user,salt,password,role,branch,patient) VALUES (?,?,?,?,?,?)",
+               (user,salt,password_hash(password,salt),role,branch,patient))
+
+def linked_doctor(db,who,branch):
+    """Both code and inbox invitations bind the login to an immutable roster ID."""
+    if who['role'] != 'doctor':
+        return None
+    row = db.execute("""SELECT doctor_id FROM doctor_requests
+        WHERE branch=? AND user=? AND status='approved'""", (branch, who['user'])).fetchone()
+    return row[0] if row else None
+
+def visible(data,role,patient,doctor_id=None):
+    scopes=ROLES[role].split()
+    unlinked = role=='doctor' and not doctor_id
+    clinician='records' in scopes and not unlinked
+    result={'version':4,'tables':{},'patients':[],'visits':[],'entries':[],
+            'doctors':data['doctors'],'catalog':data['catalog']}
+    if not clinician:
+        result['doctors']=[dict(d,phone='',email='') for d in data['doctors']]
+    if unlinked:
+        return result
+    if role!='stock':
+        for p in data['patients']:
+            if patient is not None and patient!=p['id']:continue
+            result['patients'].append(p if clinician else
+                dict(id=p['id'],name=p['name'],phone=p['phone'] if role=='reception' else '',**PATIENT_PRIVATE))
+    if 'schedule' in scopes or 'portal' in scopes:
+        for v in data['visits']:
+            if patient is not None and v['patient'] != patient:continue
+            if role=='doctor' and v['dentist']!=doctor_id:continue
+            visit = v if clinician else dict(v, **VISIT_FIELDS)
+            if role == 'reception':
+                visit['checkedInAt'] = v['checkedInAt']
+                # Share chair availability without sending clinical timing or
+                # adding a client-editable status to the visit itself.
+                if v['stage'] == 'arrived' and v['startedAt'] is not None:
+                    result.setdefault('activeVisitIds', []).append(v['id'])
+            result['visits'].append(visit)
+    if clinician:
+        # The patient's treatment history is shared across clinicians. Omit
+        # links to other schedules, retaining stable entry IDs for stock usage.
+        result['entries'] = [
+            dict(entry,visitId=None) if role=='doctor' and entry['dentist']!=doctor_id else entry
+            for entry in data['entries']
+        ]
+    for table,scope in TABLES.items():
+        allowed=scope in scopes or (table=='plans' and 'billing' in scopes)
+        if table in ('plans','invoices','payments','reminders') and role=='patient':allowed=True
+        if table in ('invoices','payments') and 'dashboard' in scopes:allowed=True
+        if not allowed or not data.get(table):continue
+        rows=data[table]
+        if table=='usage' and not clinician:
+            rows=[without(r,'entry','patient','tooth','note') if r['kind']=='Treatment' else r for r in rows]
+        if table=='plans' and not clinician:
+            rows=[without(r,'history') for r in rows if r['status']=='approved']
+        if patient is not None:
+            rows=[without(r,'actor','reference','history') for r in rows if r['patient']==patient]
+        elif role=='doctor' and table in ('invoices','payments'):
+            rows=[{k:r[k] for k in ('id','patient','dentist','date','amount')}
+                  for r in rows if r['dentist']==doctor_id]
+        if rows:result['tables'][table]=rows
+    return result
+
+def keyed(rows, doctors=False):
+    check(isinstance(rows,list) and all(isinstance(r,dict) for r in rows))
+    ident = text if doctors else number
+    values={ident(r.get('id')):r for r in rows}
+    check(len(values)==len(rows),'Duplicate record number.')
+    return values
+
+def validate_stock(data, old):
+    lots = keyed(data.get('stock', []))
+    inventory = set()
+    for lot in lots.values():
+        fields(lot,'material lot unit')
+        pair = (lot['material'].strip().lower(), lot['lot'].strip().lower())
+        check(pair not in inventory, 'This material and lot already exist.')
+        inventory.add(pair)
+        number(lot['quantity'],0,MAX_UNITS)
+        number(lot['minimum'],0,MAX_UNITS)
+        date(lot['expiry'], day=True)
+        date(lot['received'], day=True)
+    entries = keyed(data['entries'])
+    prior_entries = keyed(old.get('entries', []))
+    prior_usage = keyed(old.get('usage', []))
+    deductions = set()
+    counts = {}
+    for row in data.get('usage', []):
+        sid = number(row['stock'])
+        check(sid in lots, 'Unknown stock lot.')
+        lot = lots[sid]
+        fields(row,'kind actor','note')
+        kind = row['kind']
+        check(kind in ('Opening count','Receive','Treatment','Use','Discard'))
+        check((sid not in counts) == (kind=='Opening count'), 'Check the opening count.')
+        delta = number(row['delta'],-MAX_UNITS,MAX_UNITS)
+        check(delta and (delta>0)==(kind in ('Opening count','Receive')), 'Check the stock movement.')
+        counts[sid] = counts.get(sid,0) + delta
+        check(number(row['balance'],0,MAX_UNITS)==counts[sid], 'Check the stock balance.')
+        date(row['on'],day=True)
+        check(row['on']>=lot['received'] and
+              (kind in ('Discard','Opening count') or row['on']<=lot['expiry']),
+              'Check the stock receipt and expiration dates.')
+        if kind=='Treatment':
+            ident = number(row['entry'])
+            check(ident in entries and ident not in deductions and
+                  (row['id'] in prior_usage or ident not in prior_entries), 'Check the linked treatment.')
+            e = entries[ident]
+            check(number(row['patient'])==e['patient'] and number(row['tooth'])==e['tooth']
+                  and row['on']==e['date'][:10] and
+                  all(e[k].strip().lower()==lot[k].strip().lower() for k in ('material','lot')),
+                  'Check the material and lot for this treatment.')
+            deductions.add(ident)
+        else:
+            check(not {'entry','patient','tooth'}.intersection(row))
+            if kind in ('Use','Discard'):text(row['note'])
+    check(counts=={i:r['quantity'] for i,r in lots.items()}, 'Stock must match its movement history.')
+    registered = {name for name,_ in inventory}
+    for ident in entries.keys()-prior_entries.keys():
+        if entries[ident]['material'].strip().lower() in registered:
+            check(ident in deductions, 'Record the matching lot and stock usage with this treatment.')
+
+def validate_billing(data, catalog):
+    plans=keyed(data.get('plans',[]))
+    for plan in plans.values():
+        fields(plan,'title')
+        date(plan['date'])
+        check(plan['status'] in ('draft','approved','declined'))
+        check(isinstance(plan['lines'],list) and plan['lines'])
+        for line in plan['lines']:
+            fields(line,'service')
+            tooth(line['tooth'])
+            number(line['phase'])
+            check(number(line['serviceId']) in catalog)
+            number(line['amount'],0,MAX_UNITS)
+        check(sum(l['amount'] for l in plan['lines'])==number(plan['amount'],0,MAX_MONEY))
+        check(isinstance(plan['history'],list) and plan['history'])
+        for event in plan['history']:
+            fields(event,'event actor','note')
+            date(event['date'])
+            number(event['amount'],0,MAX_MONEY)
+        latest=plan['history'][-1]
+        check(latest['amount']==plan['amount'] and latest['event'] in {
+            'draft': ('Draft created','Draft revised'), 'approved': ('Approved',),
+            'declined': ('Declined',)}[plan['status']], 'Check the plan review.')
+    invoices=keyed(data.get('invoices',[]))
+    linked=set()
+    for row in invoices.values():
+        fields(row,'description actor')
+        date(row['date'])
+        number(row['amount'],1,MAX_MONEY)
+        schedule=row['installments']
+        check(isinstance(schedule,list) and 1<=len(schedule)<=60 and row['due']==schedule[0]['due'])
+        previous=None
+        for item in schedule:
+            number(item['amount'],1,MAX_MONEY)
+            due=date(item['due']).date()
+            check(previous is None or previous<due, 'Check the installment dates.')
+            previous=due
+        check(sum(l['amount'] for l in schedule)==row['amount'])
+        if row.get('plan') is not None:
+            p=plans.get(number(row['plan']))
+            check(p and p['status']=='approved' and p['id'] not in linked and
+                  all(p[k]==row[k] for k in ('amount','dentist','patient','lines')),'Check the approved plan and invoice.')
+            linked.add(p['id'])
+        else:
+            check(row['lines']==[])
+    paid=defaultdict(int)
+    for r in data.get('payments',[]):
+        fields(r,'actor','reference')
+        date(r['date'])
+        check(r['method'] in ('Cash','Card','Bank transfer','Other'), 'Select a valid payment method.')
+        inv=invoices.get(number(r['invoice']))
+        check(inv and number(r['amount'],1,MAX_MONEY) and inv['patient']==r['patient'] and inv['dentist']==r['dentist'])
+        paid[inv['id']]+=r['amount']
+        check(paid[inv['id']]<=inv['amount'],'Payment exceeds the remaining balance.')
+    for reminder in data.get('reminders',[]):
+        fields(reminder,'message actor')
+        date(reminder['date'])
+        date(reminder['due'])
+
+def validate_attachments(data):
+    totals=defaultdict(int)
+    scans=set()
+    for row in data.get('files',[]):
+        fields(row,'author name kind case blob')
+        date(row['date'])
+        key=(row['patient'],row['case'])
+        totals[key]+=number(row['size'],1,MAX_FILE)
+        check(len(row['case'])<=80 and totals[key]<=2*MAX_FILE,'Check the case name or size.')
+        kind=row['kind']
+        suffix=row['name'].rpartition('.')[-1].lower()
+        check(kind in FILE_TYPES and '.' in row['name'] and suffix in FILE_TYPES[kind])
+        if kind in ('upper','lower','cbct'):
+            slices=kind=='cbct' and suffix!='zip'
+            check((key,kind) not in scans or (slices and (key,'zip') not in scans),
+                  'A scan already exists in this case.')
+            scans.add((key,kind))
+            if suffix=='zip': scans.add((key,'zip'))
+    for row in data.get('lab',[]):
+        fields(row,'lab work','instructions shade')
+        tooth(row['tooth'])
+        if 'teeth' in row:
+            teeth = row['teeth']
+            check(isinstance(teeth,list) and 1 <= len(teeth) <= 32)
+            for fdi in teeth:
+                tooth(fdi)
+            check(teeth[0] == row['tooth'] and len(set(teeth)) == len(teeth),
+                  'Check the selected teeth.')
+        check(date(row['created'],day=True)<=date(row['due'],day=True),'Check the lab due date.')
+        if row.get('blob') is not None:
+            fields(row,'blob filename sha256')
+            check(row['filename'].lower().endswith('.stl') and re.fullmatch('[a-f0-9]{64}',row['sha256']))
+        else:
+            check(row.get('filename') is None and row.get('sha256') is None)
+        events=row['history']
+        check(isinstance(events,list) and events)
+        last=None
+        for event in events:
+            fields(event,'actor stage')
+            date(event['at'])
+            stage=event['stage']
+            check(stage=='Prescribed' if last is None else
+                  last in LAB_NEXT and stage in (LAB_NEXT[last],'Cancelled'), 'Invalid lab status change.')
+            last=stage
+        check(row['stage']==last, 'Check the lab status history.')
+
+def validate_staffing(rows, previous):
+    """One branch-local plan per doctor and day. Clearing keeps the row ID."""
+    earlier = keyed(previous)
+    seen = set()
+    for row in rows:
+        check(set(row) == {'id', 'dentist', 'day', 'shift', 'leave'})
+        check(1900 <= date(row['day'], day=True).year <= 2100)
+        key = (row['dentist'], row['day'])
+        check(key not in seen, 'Only one plan per doctor per day.')
+        seen.add(key)
+        prior = earlier.get(row['id'])
+        if prior is not None:
+            check(key == (prior['dentist'], prior['day']), 'Cannot reassign a shift plan.', 403)
+        else:
+            check(row['shift'] is not None or row['leave'] is not None, 'Choose a shift or time off.')
+        for kind in ('shift', 'leave'):
+            period = row[kind]
+            if period is None:
+                continue
+            check(isinstance(period, list) and len(period) == 2)
+            start = number(period[0], 0, 1439)
+            end = number(period[1], 1, 1440)
+            check(start < end and (end < 1440 or (kind == 'leave' and start == 0)),
+                  'Check the local shift or leave interval.')
+
+def validate_attendance(rows):
+    """Shifts use local wall-clock minutes, with one interval per attendance ID."""
+    now = datetime.now()
+    def minute(value):
+        stamp = date(value)
+        check('T' in value and stamp.tzinfo is None and not stamp.second and not stamp.microsecond,
+              'Use local times to the nearest minute.')
+        check(stamp <= now, 'Attendance times cannot be in the future.')
+        return stamp
+
+    by_doctor = defaultdict(list)
+    for row in rows:
+        check(set(row) == {'id', 'dentist', 'inAt', 'outAt', 'history'})
+        start = minute(row['inAt'])
+        end = None if row['outAt'] is None else minute(row['outAt'])
+        check(end is None or start < end, 'Clock-out must be after clock-in.')
+        by_doctor[row['dentist']].append((start, end))
+    for shifts in by_doctor.values():
+        shifts.sort(key=lambda shift: shift[0])
+        for (_, end), (start, _) in zip(shifts, shifts[1:]):
+            check(end is not None and end <= start, 'Shifts for this doctor cannot overlap.')
+
+def validate_tailan(rows, visits):
+    """A correction appends a new classification. Never modify a finished visit."""
+    treatment = {'caries', 'pulp', 'apical', 'periodontal', 'hardTissue', 'mucosa', 'other'}
+    allowed = {
+        'general': treatment,
+        'child': treatment,
+        'surgery': {'primaryExtraction', 'permanentExtraction', 'implant', 'complication', 'other'},
+        'prosthetics': {'removable', 'crown', 'bridge', 'veneer', 'inlay', 'onlay', 'implantCrown', 'other'},
+        'orthodontics': {'removableAppliance', 'fixedAppliance', 'aligner', 'retainer', 'monitoring', 'other'},
+        'prevention': {'education', 'sealant', 'fluoride', 'plaque', 'scaling', 'polish', 'other'},
+    }
+    for row in rows:
+        check(set(row) == {'id','visit','patient','actor','at','kind','initial','rehabilitated',
+                           'dmf','actions','icd'})
+        visit = visits.get(number(row['visit']))
+        check(visit and visit['patient'] == row['patient'] and visit['stage'] == 'finished',
+              'Choose a completed visit for this patient.')
+        fields(row, 'actor kind', 'icd')
+        check(row['kind'] in allowed and type(row['initial']) is bool)
+        check(row['rehabilitated'] is None or type(row['rehabilitated']) is bool)
+        check(not row['icd'] or re.fullmatch(r'[A-Z][0-9]{2}(?:\.[A-Z0-9]{1,4})?', row['icd']),
+              'Check the diagnosis code format.')
+        for name, choices in [('dmf', {'decayed','missing','filled'}), ('actions', allowed[row['kind']])]:
+            values = row[name]
+            check(isinstance(values, list) and len(set(values)) == len(values) and set(values) <= choices)
+        check(row['at'].endswith('Z') and date(row['at']) <= datetime.now(timezone.utc))
+
+def validate(data, old=None):
+    if __package__:
+        from . import coordination, workforce
+    else:
+        import coordination, workforce
+    old = old or {}
+    patients=keyed(data['patients'])
+    doctors=keyed(data['doctors'],doctors=True)
+    catalog=keyed(data['catalog'])
+    check(doctors and catalog)
+    for d in doctors.values():
+        fields(d,'name','room specialty phone email')
+    for p in patients.values():
+        fields(p,'name phone','gender address emergency allergies medicalNotes')
+        check(re.fullmatch(r'[0-9]{6,15}',re.sub(r'[\s()+-]','',p['phone'])), 'Check the phone number.')
+        if p['birthDate'] is not None:date(p['birthDate'])
+    for row in catalog.values():
+        fields(row,'name category')
+        check(number(row['minutes']) in DURATIONS)
+        number(row['price'],0,MAX_UNITS)
+    for table in ('entries','visits',*TABLES):
+        for r in keyed(data.get(table,[])).values():
+            if table not in ('stock','usage','attendance','annualResources','staffing','employees','leaveRequests'):
+                check(number(r['patient']) in patients, 'Unknown patient.')
+            if table in ('entries','visits','lab','plans','payments','invoices','attendance','staffing','coordination'):
+                check(text(r['dentist']) in doctors, 'Unknown dentist.')
+    workforce.validate(data,old)
+    coordination.validate(data,old)
+    visits=keyed(data['visits'])
+    active_doctors, active_patients = set(), set()
+    for v in visits.values():
+        fields(v,'service')
+        check(v['stage'] in ('booked','arrived','finished','cancelled') and number(v['minutes']) in DURATIONS)
+        date(v['start'])
+        for name in ('checkedInAt','startedAt','endedAt'):
+            if v[name] is not None:date(v[name])
+        # A doctor's snapshot omits other schedules, so the client alone
+        # cannot detect the same patient already being treated elsewhere.
+        if v['stage']=='arrived' and v['startedAt'] is not None:
+            check(v['dentist'] not in active_doctors and v['patient'] not in active_patients,
+                  'Finish the active treatment for this doctor or patient first.')
+            active_doctors.add(v['dentist'])
+            active_patients.add(v['patient'])
+        check(isinstance(v['examined'],list))
+        for t in v['examined']:tooth(t)
+    for row in data['entries']:
+        fields(row,'service','lot material note')
+        date(row['date'])
+        tooth(row['tooth'])
+        number(row['price'],0,MAX_UNITS)
+        check(number(row['serviceId']) in catalog and (not row['lot'] or row['material']))
+        if row.get('visitId') is not None:
+            v=visits.get(number(row['visitId']))
+            check(v and v['dentist']==row['dentist'] and v['patient']==row['patient'] and
+                  v['startedAt'] and row['tooth'] in v['examined'], 'Check this treatment and visit.')
+    for row in data.get('history',[]):
+        fields(row,'author category text')
+        date(row['createdAt'])
+        date(row['date'])
+        if row.get('tooth') is not None:tooth(row['tooth'])
+        if row.get('case') is not None:text(row['case'])
+        # Encounter IDs are local to the branch that created a shared note.
+        if row.get('visit') is not None:number(row['visit'])
+    validate_tailan(data.get('tailan', []), visits)
+    for row in data.get('annualResources', []):
+        counts = {'dentists','nurses','assistants','otherStaff','chairs','xray','sterilizers'}
+        reviews = {'staffChecked','buildingChecked','equipmentChecked','infrastructureChecked'}
+        check(set(row) == counts | reviews | {'id','year','actor','at'})
+        number(row['year'], 1900, 9999)
+        text(row['actor'])
+        check(row['at'].endswith('Z') and date(row['at']) <= datetime.now(timezone.utc))
+        for name in counts:
+            if row[name] is not None:
+                number(row[name], 0, 999999)
+        for name in reviews:
+            check(type(row[name]) is bool)
+    validate_stock(data,old)
+    validate_billing(data,catalog)
+    validate_attachments(data)
+    if data.get('attendance') != old.get('attendance'):
+        validate_attendance(data.get('attendance', []))
+    if data.get('staffing') != old.get('staffing'):
+        validate_staffing(data.get('staffing', []), old.get('staffing', []))
+
+def check_visit(prior,row,reception):
+    allowed = ('arrived','cancelled') if reception else ('arrived','cancelled','finished')
+    if prior is None:
+        check(row['stage']=='booked' and all(row[k]==v for k,v in VISIT_FIELDS.items()),
+              'Book the appointment first.',403)
+        return
+    phase = prior['stage']
+    if prior==row:return
+    error='Only clinicians can update an active treatment.' if reception else 'Check the appointment status.'
+    mutable = ('stage','checkedInAt') if phase=='booked' else ('stage','startedAt','endedAt','examined')
+    check(without(row,*mutable)==without(prior,*mutable),error,403)
+    if phase=='booked':
+        check(row['stage'] in ('arrived','cancelled') and
+              (row['stage']=='arrived')==(row['checkedInAt'] is not None),error,403)
+    else:
+        check(not reception and phase=='arrived' and row['stage'] in allowed,error,403)
+        check(prior['startedAt'] is None or prior['startedAt']==row['startedAt'],error,403)
+        check((row['endedAt'] is not None)==(row['startedAt'] is not None and row['stage']!='arrived'))
+
+def check_history(table,prior,row,user):
+    events=row['history']
+    past=prior['history'] if prior else []
+    check(isinstance(events,list) and events[:len(past)]==past,'Saved history is locked.',403)
+    if table=='attendance':
+        check(len(events) == len(past) + 1, 'Record each attendance change separately.')
+        event = events[-1]
+        check(isinstance(event,dict) and set(event)=={'actor','at','reason','inAt','outAt'})
+        check(len(text(event['reason'])) <= 240, 'Enter a reason of up to 240 characters.')
+        changed_at = date(event['at'])
+        check(event['at'].endswith('Z') and changed_at <= datetime.now(timezone.utc)
+              and (not past or date(past[-1]['at']) <= changed_at),
+              'Check the attendance history.')
+        check((event['inAt'],event['outAt']) == (row['inAt'],row['outAt']),
+              'Check the attendance history.')
+        if prior:
+            check(prior['dentist'] == row['dentist'], 'Cannot reassign attendance.',403)
+            check(prior['outAt'] is None or row['outAt'] is not None, 'Cannot reopen a completed shift.')
+            check((prior['inAt'],prior['outAt']) != (row['inAt'],row['outAt']),
+                  'Change a clock-in or clock-out time.')
+    elif table=='lab':
+        if prior:
+            changes=['stage','history']
+            if prior['stage']=='Prescribed' and prior.get('blob') is None:
+                changes.extend(('blob','filename','sha256'))
+            check(without(prior,*changes)==without(row,*changes),'Saved prescriptions are locked.',403)
+        check(len(events)==len(past)+int(not prior or prior['stage']!=row['stage']),
+              'Record each lab status separately.')
+    elif prior:
+        check(prior['patient']==row['patient'] and prior['date']==row['date']
+              and len(events)==len(past)+1, 'Record the plan review in its history.')
+        if row['status']!='draft':
+            check(prior['status']=='draft' and
+                  without(prior,'status','history')==without(row,'status','history'),
+                  'Review the existing draft before changing its status.')
+    for event in events[len(past):]:
+        check(isinstance(event,dict))
+        event['actor']=user
+
+def claim_file(db,branch,user,table,row):
+    blob=text(row['blob'])
+    check(re.fullmatch('[a-f0-9]{48}',blob),'Missing upload. Attach this file again.',403)
+    # Only a fresh upload owned by this account and branch can become a record.
+    # Do not read an entire DICOM stack back out of SQLite to verify file sizes.
+    column='data' if table=='lab' else 'length(data)'
+    upload=db.execute(f"SELECT {column} FROM files WHERE key=? AND owner=? AND branch=? AND scope IS NULL",
+                      (blob,user,branch)).fetchone()
+    check(upload,'Missing upload. Attach this file again.',403)
+    if table=='lab':
+        check(len(upload[0])<=100*1024**2 and hashlib.sha256(upload[0]).hexdigest()==row['sha256'],
+              'The scan has changed. Attach it again.')
+    else:
+        check(upload[0]==row['size'], 'The file size changed. Attach it again.')
+    db.execute("UPDATE files SET scope=? WHERE key=?", (table,blob))
+
+def merge_rows(db,branch,who,key,old,before,after,doctor_id):
+    role,user=who['role'],who['user']
+    prior=keyed(before,doctors=key=='doctors')
+    rows=keyed(after,doctors=key=='doctors')
+    check(prior.keys()<=rows.keys(),'Records cannot be deleted.')
+    if key=='doctors':
+        check(rows.keys()==prior.keys(),'Invite the doctor and wait for approval.',403)
+    # Merge from the authoritative rows, never from a role's redacted snapshot.
+    full=keyed(old.get(key,[]),doctors=key=='doctors')
+    for ident,row in rows.items():
+        previous=prior.get(ident)
+        if previous==row:continue
+        if key=='coordination':
+            if __package__:
+                from . import coordination
+            else:
+                import coordination
+            coordination.authorize(previous,row,user,role,doctor_id)
+        if key=='leaveRequests':row['actor']=user
+        if role=='doctor':
+            if key=='visits':
+                # Only the front desk can book/check in. An absent row may
+                # already exist in another doctor's hidden schedule.
+                check(previous and previous['stage']=='arrived' and previous['dentist']==doctor_id,
+                      'Choose one of your checked-in visits.',403)
+                check(not (row['stage']=='cancelled' and
+                           (previous['startedAt'] is not None or row['startedAt'] is not None)),
+                      'Finish the active treatment first.',403)
+            elif key=='entries':
+                check(row['dentist']==doctor_id, 'Record treatment as the signed-in doctor.',403)
+        if previous is not None:
+            check(key not in LOCKED and not (key=='plans' and previous['status']=='approved'),
+                  'Saved records are locked.',403)
+            if key=='stock':
+                check(without(row,'quantity')==without(previous,'quantity'),
+                      'Use stock movements to change the balance.',403)
+        else:
+            if key in ('tailan','annualResources','usage','payments','invoices','reminders'):row['actor']=user
+            if key in ('tailan','annualResources'):
+                check(ident == len(full) + 1, 'Refresh the report before saving.')
+            if key in ('history','files'):row['author']=user
+            if key=='usage' and role=='stock':
+                check(row['kind']!='Treatment' and not {'patient','entry','tooth'}.intersection(row),
+                      'Record treatment usage from the tooth chart.',403)
+        if key=='patients' and role=='reception':
+            check(without(row,'id','name','phone')==PATIENT_PRIVATE,
+                  'Only a clinical account can change history.',403)
+            row=dict(full.get(ident,PATIENT_PRIVATE),id=ident,name=row['name'],phone=row['phone'])
+        if key=='visits':
+            check_visit(previous,row,role=='reception')
+            if previous and role=='reception':
+                row=dict(full[ident],stage=row['stage'],checkedInAt=row['checkedInAt'])
+        if key in ('lab','plans','attendance'):
+            check_history(key,previous,row,user)
+        if key=='files' or (key=='lab' and row.get('blob') is not None and
+                             row['blob']!=(previous or {}).get('blob')):
+            claim_file(db,branch,user,key,row)
+        full[ident]=row
+    return list(full.values())
+
+def save(db,branch,who,body,doctor_id):
+    role,user=who['role'],who['user']
+    check(role!='patient','Patient access is read only.',403)
+    rev,old=snapshot(db,branch)
+    check(number(body['revision'])==rev,'Another change was saved. Refresh the hospital and review your changes.',409)
+    current=visible(old,role,None,doctor_id)
+    changes=normalize(body['clinic'])
+    scopes=ROLES[role].split()
+    check(isinstance(changes['tables'],dict) and not set(changes['tables']).difference(TABLES))
+    updated=old.copy()
+    changed=[]
+    for key,scope in {**TABLES,'patients':'patients','visits':'schedule','entries':'records',
+                      'catalog':'catalog','doctors':'catalog'}.items():
+        before,after=(x['tables'].get(key,[]) if key in TABLES else x[key] for x in (current,changes))
+        if after==before:continue
+        check(scope in scopes,'This account cannot change '+key+'.',403)
+        updated[key]=merge_rows(db,branch,who,key,old,before,after,doctor_id)
+        changed.append(key)
+    validate(updated,old)
+    db.execute("UPDATE branches SET data=? WHERE id=?",
+               (json.dumps({k:v for k,v in updated.items() if k not in SHARED}),branch))
+    db.execute("UPDATE settings SET rev=rev+1,shared=? WHERE id=1",
+               (json.dumps({k:updated.get(k,[]) for k in SHARED}),))
+    audit(db,user,branch,'Saved '+', '.join(changed))
+    return {'revision':rev+1}
+
+def api(db,method,path,headers,body,phone=None):
+    try:
+        return dispatch(db,method,path,headers,body,phone)
+    except sqlite3.IntegrityError:
+        raise Problem('That name is already in use.',409) from None
+    except (KeyError,ValueError,IndexError,TypeError,AttributeError,OverflowError,RecursionError):
+        raise Problem('Invalid record. Check the fields.') from None
+
+def dispatch(db,method,path,headers,body,phone=None):
+    route=method+' '+path
+    if route=='GET status':
+        return {'setup':not db.execute("SELECT 1 FROM accounts LIMIT 1").fetchone()}
+    if route in ('POST doctor-invitation/preview', 'POST doctor-invitation/respond'):
+        return request_module().public_invitation(db,path,body)
+    if route in ('POST login','POST setup'):
+        if path=='setup':
+            check(not db.execute('SELECT 1 FROM accounts LIMIT 1').fetchone(),'The hospital already has an administrator.',409)
+            seed=normalize(body['clinic'])
+            base={k:seed[k] for k in ('doctors','visits','entries','catalog')}
+            validate(dict(base,patients=seed['patients']))
+            db.execute('INSERT INTO settings VALUES(1,1,?)',(json.dumps({'patients':seed['patients']}),))
+            db.execute("INSERT INTO branches VALUES(1,'Main clinic',?)",(json.dumps(base),))
+            account(db,body,'admin',1,None)
+        check(isinstance(body.get('password'),str) and len(body['password'])<=256,
+              'Check your username and password.',401)
+        user=db.execute("SELECT * FROM accounts WHERE user=? AND active=1",(text(body['user']).strip(),)).fetchone()
+        hashed=password_hash(body['password'], user['salt'] if user else bytes(24))
+        check(user and hmac.compare_digest(hashed,user['password']),'Check your username and password.',401)
+        token=secrets.token_urlsafe(40)
+        db.execute('DELETE FROM sessions WHERE expires<=?',(time.time(),))
+        db.execute('INSERT INTO sessions VALUES(?,?,?)',(hashlib.sha256(token.encode()).hexdigest(),user['user'],time.time()+8*3600))
+        audit(db,user['user'],user['branch'],'Signed in')
+        return dict(user=user['user'],role=user['role'],patient=user['patient'],branch=user['branch'],
+                    token=token,scopes=ROLES[user['role']].split())
+    authorization=headers.get('Authorization','')
+    check(authorization.startswith('Bearer '),'Sign in again to continue.',401)
+    token=authorization.removeprefix('Bearer ')
+    digest=hashlib.sha256(token.encode()).hexdigest()
+    who=db.execute('SELECT a.* FROM accounts a JOIN sessions s ON s.user=a.user WHERE s.key=? AND s.expires>? AND a.active=1',
+                   (digest,time.time())).fetchone()
+    check(who,'Sign in again to continue.',401)
+    user,role=who['user'],who['role']
+    branch=number(int(headers.get('X-Oyudent-Branch',who['branch'])))
+    admin=role=='admin'
+    check(admin or branch==who['branch'],'This account belongs to another branch.',403)
+    if route=='POST logout':
+        db.execute('DELETE FROM sessions WHERE key=?',(digest,))
+        return {}
+    check(db.execute("SELECT 1 FROM branches WHERE id=?",(branch,)).fetchone(),'Unknown branch.',404)
+    if route=='GET revision':
+        return {'revision':db.execute('SELECT rev FROM settings WHERE id=1').fetchone()[0]}
+    if path=='doctor-requests' or path.startswith('doctor-requests/'):
+        check(role in ('admin','doctor'),'Only administrators and doctors can access doctor requests.',403)
+        return request_module().staff_requests(db,method,path,body,who,branch)
+    doctor_id=linked_doctor(db,who,branch)
+    if route=='GET state':
+        rev,data=snapshot(db,branch)
+        return dict(revision=rev,doctorId=doctor_id,clinic=visible(data,role,who['patient'],doctor_id),
+          doctorRequests=request_module().visible_requests(db,who,branch) if role in ('admin','doctor') else [],
+          accounts=[dict(r) for r in db.execute('SELECT user,role,branch,patient,active FROM accounts ORDER BY user')] if admin else [],
+          branches=[dict(r) for r in db.execute('SELECT id,name FROM branches WHERE id=? OR ? ORDER BY id',(branch,admin))],
+          events=[dict(r) for r in db.execute('SELECT date,user,action FROM events WHERE branch=? ORDER BY id DESC LIMIT 40',(branch,))] if admin else [])
+    check(role!='doctor' or doctor_id,'Approve your doctor invitation first.',403)
+    if path.startswith('phone/'):
+        check(admin or role=='doctor','Only clinical staff can request a photo.',403)
+        check(phone is not None,'Start the main server to receive photos.',503)
+        return phone.staff(method,path,digest,branch)
+    if route=='POST save':return save(db,branch,who,body,doctor_id)
+    if route=='POST blob' or re.fullmatch(r'blob/[a-f0-9]{48}',path):
+        check(role in ('admin','doctor','lab'),'This account cannot use attachments.',403)
+        if route=='POST blob':
+            check(isinstance(body,bytes) and 0<len(body)<=MAX_FILE)
+            key=secrets.token_hex(24)
+            db.execute("INSERT INTO files VALUES(?,?,?,NULL,?)",(key,branch,user,body))
+            return {'key':key}
+        key=path.split('/')[1]
+        if method=='DELETE':
+            db.execute("DELETE FROM files WHERE key=? AND owner=? AND branch=? AND scope IS NULL",(key,user,branch))
+            return {}
+        check(method=='GET')
+        blob=db.execute("SELECT data FROM files WHERE key=? AND ((branch=? AND scope='lab') OR (scope='files' AND ?))",
+                        (key,branch,role in ('admin','doctor'))).fetchone()
+        check(blob,'Attachment unavailable.',404)
+        return blob[0]
+    check(admin,'Only an administrator can manage accounts and branches.',403)
+    if route=='POST branch':
+        name=body['name'].strip()
+        check(1<=len(name)<=80,'Enter a branch name.')
+        _,data=snapshot(db,branch)
+        # Seed the same starter directory. Joined doctors approve each branch independently.
+        doctors=[d for d in data['doctors'] if not d['id'].startswith('member-')]
+        check(doctors, 'A branch needs a starter doctor.')
+        new=dict(catalog=data['catalog'],doctors=doctors,entries=[],visits=[])
+        db.execute("INSERT INTO branches(name,data) VALUES(?,?)",(name,json.dumps(new)))
+        audit(db,user,branch,'Created branch '+name)
+    elif route=='POST account':
+        bid=number(body['branch'])
+        snapshot(db,bid)
+        request_module().check_available(db,body['user'])
+        account(db,body,body['role'],bid,body.get('patient'))
+        audit(db,user,branch,'Added account '+body['user'])
+    elif route=='POST active':
+        name=text(body['user']).strip()
+        check(type(body['active']) is bool)
+        check(name.casefold()!=user.casefold(),'You cannot disable your own account.')
+        changed=db.execute("UPDATE accounts SET active=? WHERE user=?",(int(body['active']),name))
+        check(changed.rowcount==1,'Unknown account.',404)
+        db.execute("DELETE FROM sessions WHERE user=? COLLATE NOCASE",(name,))
+        audit(db,user,branch,('Enabled ' if body['active'] else 'Disabled ')+name)
+    else:raise Problem('Unknown action.',404)
+    db.execute('UPDATE settings SET rev=rev+1 WHERE id=1')
+    return {}
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self,*args):pass
+    def respond(self,status,data):
+        binary=isinstance(data,bytes)
+        payload=data if binary else json.dumps(data).encode()
+        self.send_response(status)
+        self.send_header('Content-Type','application/octet-stream' if binary else 'application/json')
+        self.send_header('Content-Length',str(len(payload)))
+        self.send_header('Cache-Control','no-store')
+        self.send_header('X-Content-Type-Options','nosniff')
+        if self.headers.get('Origin') in ('http://127.0.0.1:8791','http://localhost:8791'):
+            self.send_header('Access-Control-Allow-Origin',self.headers['Origin'])
+            self.send_header('Access-Control-Allow-Headers','Authorization, Content-Type, X-Oyudent-Branch')
+            self.send_header('Access-Control-Allow-Methods','GET, POST, DELETE, OPTIONS')
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def handle_request(self):
+        try:
+            check(self.headers.get('Host')=='127.0.0.1:'+str(self.server.server_port),'Local requests only.',403)
+            check(self.headers.get('Origin') in (None,'http://127.0.0.1:8791','http://localhost:8791'),
+                  'Open the Flutter web app at http://127.0.0.1:8791.',403)
+            check(self.path.startswith('/api/'))
+            if self.command=='OPTIONS':return self.respond(200,{})
+            length=int(self.headers.get('Content-Length',0))
+            check(0<=length<=(MAX_FILE if self.path=='/api/blob' else 16*1024**2),'File or record too large.',413)
+            payload=self.rfile.read(length)
+            if self.path!='/api/blob':
+                if self.command=='POST':check(self.headers.get_content_type()=='application/json')
+                payload=json.loads(payload or b'{}')
+            with closing(sqlite3.connect(self.server.database,timeout=10)) as db:
+                db.row_factory=sqlite3.Row
+                with db:
+                    if self.command!='GET': db.execute('BEGIN IMMEDIATE')
+                    else: db.execute('BEGIN')
+                    answer=api(db,self.command,self.path[5:],self.headers,payload,getattr(self.server,'phone',None))
+            self.respond(200,answer)
+        except Problem as err:self.respond(err.status,dict(error=str(err)))
+        except sqlite3.IntegrityError:self.respond(409,dict(error='That name is already in use.'))
+        except (KeyError,ValueError,IndexError,TypeError,AttributeError,OverflowError,RecursionError):self.respond(400,dict(error='Invalid record. Check the fields.'))
+        except sqlite3.Error:self.respond(503,dict(error='Database unavailable. Refresh and retry.'))
+    do_GET=do_POST=do_DELETE=do_OPTIONS=handle_request
+
+if __name__=='__main__':
+    sys.modules.setdefault('hospital', sys.modules[__name__])
+    # The bundled Windows Python can omit the script directory from sys.path.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--database',type=Path,default=Path.home()/'.oyudent'/'hospital.sqlite')
+    parser.add_argument('--backup',type=Path)
+    args=parser.parse_args()
+    os.umask(0o077)
+    if args.backup:
+        if not args.database.is_file():parser.error('No database to back up.')
+        args.backup.touch(exist_ok=False)
+        with closing(sqlite3.connect(args.database)) as db, closing(sqlite3.connect(args.backup)) as target:
+            db.backup(target)
+    else:
+        args.database.parent.mkdir(parents=True,exist_ok=True)
+        init(args.database)
+        server=ThreadingHTTPServer(('127.0.0.1',8795),Handler)
+        server.database=args.database
+        print('Oyudent shared test workspace on 127.0.0.1:8795',flush=True)
+        server.serve_forever()

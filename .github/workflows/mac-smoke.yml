@@ -1,0 +1,60 @@
+name: Mac chair and Jaw Studio
+
+on:
+  push:
+    paths:
+      - 'oyudent_clinic/**'
+      - '.github/workflows/mac-smoke.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: oyudent_clinic
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Prepare the pinned Flutter SDK and Rust targets
+        run: |
+          set -eu
+          git clone --quiet --depth 1 --branch 3.50.3 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 493b58a7f990b9f69491a0116208c713946ece77
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          xcodebuild -version
+
+      - name: Check the chair, scan renderer and offline WebKit assets
+        run: |
+          flutter config --enable-macos-desktop --no-analytics
+          flutter precache --macos
+          flutter pub get --enforce-lockfile
+          flutter test --no-pub test/scan/mac_studio_test.dart test/scan/studio_server_test.dart test/scan/viewer_test.dart test/patient_photo_test.dart
+
+      - name: Test native case and camera routing without webcam access
+        run: |
+          flutter build macos --debug --no-pub
+          xcodebuild test -quiet -workspace macos/Runner.xcworkspace -scheme Runner \
+            -configuration Debug -destination 'platform=macOS' \
+            -derivedDataPath "$PWD/build/macos" -only-testing:RunnerTests
+
+      - name: Build the release app and check its packaged camera dependencies
+        run: |
+          set -eu
+          flutter build macos --release --no-pub
+          app=build/macos/Build/Products/Release/oyudent_clinic.app
+          test -x "$app/Contents/MacOS/oyudent_clinic"
+          plutil -extract NSCameraUsageDescription raw "$app/Contents/Info.plist"
+          jaw="$(find "$app/Contents" -type d -path '*/flutter_assets/web/jaw')"
+          test -n "$jaw"
+          for asset in index.html case-import.js jaw-tracking.js jaw-tracking-worker.js jaw-motion.js jaw-replay.js registration.js vendor/mediapipe/face_landmarker.task vendor/mediapipe/vision_wasm_internal.wasm; do
+            test -s "$jaw/$asset" || { echo "Missing $asset"; exit 1; }
+          done
+          test ! -e "$jaw/paired-data.js"

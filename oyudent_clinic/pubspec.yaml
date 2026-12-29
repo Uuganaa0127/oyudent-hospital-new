@@ -1,0 +1,60 @@
+name: oyudent_clinic
+description: Oyudent Hospital bilingual dental clinic workspace.
+publish_to: none
+version: 0.3.0+5
+environment:
+  sdk: '>=3.11.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  shared_preferences: ^2.5.6
+  cupertino_icons: ^1.0.9
+  intl: ^0.20.3
+  archive: 4.7.1
+  code_assets: ^2.2.0
+  http: ^1.6.0
+  crypto: ^3.0.7
+  ffi: ^2.2.0
+  file_selector: ^1.1.0
+  hooks: ^2.2.0
+  web: ^1.1.1
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  shared_preferences_platform_interface: ^2.4.2
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-400.ttf
+          weight: 400
+        - asset: assets/fonts/Inter-500.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-600.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-700.ttf
+          weight: 700
+  assets:
+    - assets/fonts/Inter-OFL.txt
+    - assets/scan/
+    - assets/studios/
+    - project-chats/
+    - lib/smile/smile_camera.html
+    - path: web/jaw/
+      platforms: [macos]
+    - path: web/jaw/examples/
+      platforms: [macos]
+    - path: web/jaw/vendor/dicom-parser/
+      platforms: [macos]
+    - path: web/jaw/vendor/dicom-parser/dist/
+      platforms: [macos]
+    - path: web/jaw/vendor/fflate/
+      platforms: [macos]
+    - path: web/jaw/vendor/fflate/umd/
+      platforms: [macos]
+    - path: web/jaw/vendor/mediapipe/
+      platforms: [macos, windows]
