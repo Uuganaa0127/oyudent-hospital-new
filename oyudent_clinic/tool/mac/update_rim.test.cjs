@@ -47,8 +47,8 @@ test("repackage and verify a local demo fixture on both architectures",t=>{
   const opts={base,overlay,out};
   const result=update(opts);
   assert.deepEqual(result.architectures.map(x=>x.arch),["x86_64","arm64"]);
-  assert.equal(result.version,"0.3.2");
-  assert.equal(result.build,"7");
+  assert.equal(result.version,"1.0.0");
+  assert.equal(result.build,"8");
   assert.deepEqual(result.additions,[index,asset]);
   assert.deepEqual(result.replacements,["jaw/style.css"]);
   assert.equal(update({...opts,verify:true}).sha256,result.sha256);
@@ -65,8 +65,8 @@ exe=r+'MacOS/OyudentHospital'
 info=updated.read(r+'Info.plist')
 seal=updated.read(r+'_CodeSignature/CodeResources')
 metadata=plistlib.loads(info)
-assert (metadata['CFBundleShortVersionString'],metadata['CFBundleVersion'])==('0.3.2','7')
-assert json.loads(updated.read(web+'version.json'))['version']=='0.3.2'
+assert (metadata['CFBundleShortVersionString'],metadata['CFBundleVersion'])==('1.0.0','8')
+assert json.loads(updated.read(web+'version.json'))['version']=='1.0.0'
 assert updated.getinfo(exe).external_attr>>16==0o100755
 assert updated.testzip() is None
 assert len(set(updated.namelist()))==len(updated.namelist())
@@ -75,7 +75,7 @@ assert routes['/jaw/test-only/']==routes['/jaw/test-only/index.html']
 assert routes['/jaw/test-only/widget.js']=={'mime':'text/javascript','path':'web/jaw/test-only/widget.js'}
 assert all(v['path'].startswith('web/') and res+v['path'] in updated.namelist() for v in routes.values())
 assert updated.read(web+'jaw/style.css')==b'/* synthetic replacement */'
-changed={exe, r+'Info.plist',r+'_CodeSignature/CodeResources',res+'routes.plist',web+'version.json',web+'jaw/style.css'}
+changed={exe, r+'Info.plist',r+'_CodeSignature/CodeResources',res+'routes.plist',web+'version.json',web+'jaw/style.css',res+'server/hospital.py',res+'docs/MAC-INTEGRATED.md'}
 assert {name for name in base.namelist() if base.read(name)!=updated.read(name)}==changed
 for key,data in plistlib.loads(seal)['files2'].items():
     assert data['hash2']==hashlib.sha256(updated.read(r+key)).digest()

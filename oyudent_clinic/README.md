@@ -1,6 +1,12 @@
 # Oyudent Hospital for Windows, Mac and web
 
-## Hospital 0.3.2
+## Hospital 1.0.0 evaluation build
+
+Open **Patient 360** for the schedule, tooth chart, case files, care plans, billing and department views. **Dental studios** includes Rim alignment, Smile AI, Ortho, Auto Splint and arch measurements. **All Flutter apps** returns to the original Flutter workspace in the same window. Use fictional data only.
+
+Read the [1.0.0 guide](HOSPITAL-1.md), [operations guide](OPERATIONS.md) and [measurement research](PRECISION.md). The integrated desktop release uses bundled web modules alongside Flutter. The native Flutter development build alone does not show Patient 360.
+
+## Existing Flutter modules
 
 [Rim alignment](RIM-ALIGNMENT.md) appears in Oyudent Ortho and Jaw Studio. Try a frontal view and both profiles using fictional material. Closing the comparison returns to the open study.
 
@@ -12,7 +18,7 @@ See [Auto Splint 0.4.1](AUTO-SPLINT.md) for the new comparison workflow, project
 
 For the integrated Windows build, run `flutter build web --no-pub --no-web-resources-cdn --no-web-content-hash` and then `tool/package_integrated.ps1` with the WebView2 libraries and embedded Python 3.12 paths. Use a fresh `-Root` for repeat builds. The ZIP contains a Windows executable with a single embedded Flutter workspace for the demo, the main PC and four workstations. The workstation connection file contains the server address and public certificate. Sharing is opt-in and stops when the main window closes. Review the [network and phone setup](QUICKSTART.md).
 
-Start with the [Windows and workflow guide](QUICKSTART.md). The local demo now opens **Apps**. A signed-in administrator can open **Apps** from Management and a linked doctor can open it from My day. Reception, billing, lab, stock and patient accounts keep their dedicated workspaces. See [clinic reports](TAILAN.md), [shift planning](STAFFING.md), [HandCue](HANDCUE.md), [Smile AI](SMILE.md) and [project chat starters](PROJECT-CHATS.md).
+Start with the [Windows and workflow guide](QUICKSTART.md). Choose **All Flutter apps** for the original app directory. A signed-in administrator can open **Apps** from Management and a linked doctor can open it from My day. Reception, billing, lab, stock and patient accounts keep their dedicated workspaces. See [clinic reports](TAILAN.md), [shift planning](STAFFING.md), [HandCue](HANDCUE.md), [Smile AI](SMILE.md) and [project chat starters](PROJECT-CHATS.md).
 
 The two offline studio assets are prebuilt for Flutter. To regenerate them after a CAD change, run `node tool/prepare_studios.cjs <path-to-Oyudent-Ortho-0.6.0.html>` with the matching Ortho release and the existing CAD teaching inputs. The script checks the Ortho digest and both integration points. Rebuild Flutter after changing assets. The packaged launcher's `--check` flag checks a temporary database and does not open the UI. The older `tool/package_hospital.ps1` is for the separate native development build only.
 

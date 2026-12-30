@@ -1,6 +1,12 @@
 # Oyudent Hospital
 
-## Version 0.3.2
+## Hospital 1.0.0 evaluation build
+
+Open **Patient 360** for the schedule, tooth chart, case files, care plans, billing and department views. **Dental studios** includes Rim alignment, Smile AI, Ortho, Auto Splint and arch measurements. **All Flutter apps** returns to the original Flutter workspace in the same window. Use fictional data only.
+
+Read the [1.0.0 guide](oyudent_clinic/HOSPITAL-1.md), [operations guide](oyudent_clinic/OPERATIONS.md) and [measurement research](oyudent_clinic/PRECISION.md). The integrated desktop release uses bundled web modules alongside Flutter. The native Flutter development build alone does not show Patient 360.
+
+## Existing Flutter modules
 
 Open **Apps → Oyudent Ortho → Rim alignment** for the [occlusal rim training tool](oyudent_clinic/RIM-ALIGNMENT.md). Compare a Fox plate with the pupil line and Camper’s line using the built-in examples. The same tool opens in Jaw Studio.
 

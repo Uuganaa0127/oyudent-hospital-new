@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Rim alignment · Oyudent</title>
 <link rel="stylesheet" href="rim.css">
@@ -13,7 +13,7 @@
 <body>
 <header>
   <div class="mark"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M2 10l12-6 12 6-12 6zM2 15l12 6 12-6M2 20l12 6 12-6"/></svg></div>
-  <div class="identity"><span>OYUDENT</span><h1 data-t="name"></h1></div>
+  <div class="identity"><span>OYUDENT</span><h1 id="toolName"></h1></div>
   <div class="spacer"></div>
   <button class="subtle" id="lang"></button>
   <button id="guide" class="subtle" data-t="help"></button>
@@ -42,29 +42,76 @@
     <button id="hide" data-a="hide" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
    </div>
   </div>
-  <div class="legend"><span><i></i><b id="refKey"></b></span><span><i></i><b data-t="fox"></b></span><span><i></i><b data-t="parallel"></b></span></div>
+  <div class="legend"><span><i></i><b id="refKey"></b></span><span><i></i><b id="targetKey"></b></span><span><i></i><b data-t="parallel"></b></span></div>
+<section class="quality">
+   <div class="toolrow">
+    <div><h2 data-t="assist"></h2><button class="link" id="method" data-t="method"></button></div>
+    <div>
+     <button id="detect" class="chip"></button>
+     <button id="previewSmile" class="primary" data-t="previewSmile" hidden></button>
+     <button id="edge" class="chip" data-t="fitEdge"></button>
+     <button id="repeat" class="chip"></button>
+    </div>
+   </div>
+   <div class="proposal" id="proposal" hidden>
+    <span role="status" id="proposalText"></span>
+    <button id="reject" data-t="reject"></button><button id="accept" class="primary" data-t="accept"></button>
+   </div>
+   <div class="qualityDetail" id="qualityDetail">
+    <label><span data-t="radius"></span>
+     <select id="radius"><option value="1">1 px</option><option value="2" selected>2 px</option><option value="4">4 px</option><option value="8">8 px</option></select>
+    </label>
+    <span><span data-t="sensitivity"></span> <b id="range"></b></span>
+   </div>
+   <p id="repeats" hidden></p>
+  </section>
  </section>
  <aside>
    <section class="reading">
     <div class="eyebrow" data-t="difference"></div>
     <div class="angle"><output id="angle" aria-live="polite">—</output><div class="angles"><svg viewBox="0 0 110 54"><path d="M5 27H105" stroke="#3de0cc"/><path id="deltaRay" d="M5 27H105" stroke="#ffb969"/></svg></div></div>
     <p id="direction"></p>
-    <div class="slopes"><span id="slopeName"></span><b id="refSlope"></b><span data-t="fox"></span><b id="foxSlope"></b></div>
+    <div class="slopes"><span id="slopeName"></span><b id="refSlope"></b><span id="targetName"></span><b id="foxSlope"></b></div>
    </section>
    <section class="controls">
     <div class="line"><h2 data-t="points"></h2><button id="reset" class="link" data-t="clear"></button></div>
     <div id="tragus" hidden><label for="site" data-t="site"></label><select id="site"><option value="" data-t="select"></option><option value="superior" data-t="superior"></option><option value="middle" data-t="middle"></option><option value="inferior" data-t="inferior"></option></select></div>
     <div id="points"></div>
     <p id="hint" role="status"></p>
-    <label class="toggle"><input type="checkbox" id="parallel" checked><span data-t="showGuide"></span></label>
+    <label class="toggle"><input type="checkbox" id="parallel" checked><span id="guideName"></span></label>
     <div class="exports">
       <button id="png" data-t="png"></button>
       <button id="csv" data-t="csv"></button>
     </div>
+    <button id="summary" data-t="summary"></button>
     <button class="link" id="new"></button>
    </section>
  </aside>
 </main>
 <footer><span data-t="safety"></span><span data-t="privacy"></span></footer>
+<dialog id="shapeDialog" aria-labelledby="shapeTitle" aria-describedby="shapeNotice">
+ <div class="line"><h2 id="shapeTitle" data-t="shapeTitle"></h2><button id="shapeDone" class="subtle" data-t="close"></button></div>
+ <p id="shapeNotice" data-t="shapeNotice"></p>
+ <canvas id="shapeCanvas" width="1" height="1" role="img" data-a="shapeTitle"></canvas>
+ <div id="shapeBar">
+  <div id="shapeOptions" role="group" data-a="previewSmile">
+   <button id="shapeSoft" data-t="shapeSoft"></button>
+   <button id="shapeSquare" data-t="shapeSquare"></button>
+   <button id="shapeTaper" data-t="shapeTaper"></button>
+  </div>
+  <button id="holdOriginal" data-t="holdOriginal"></button>
+ </div>
+ <div id="shapeSliders">
+  <label><span data-t="shapeWidth"></span><output id="widthValue"></output>
+   <input id="toothWidth" type="range" min="35" max="100" value="72"></label>
+  <label><span data-t="shapeOpacity"></span><output id="opacityValue"></output>
+   <input id="toothOpacity" type="range" min="10" max="100" value="75"></label>
+  <label><span data-t="shapeX"></span><output id="xValue"></output>
+   <input id="toothX" type="range" min="-20" max="20" value="0"></label>
+  <label><span data-t="shapeY"></span><output id="yValue"></output>
+   <input id="toothY" type="range" min="-20" max="20" value="-3"></label>
+ </div>
+ <div class="line"><small data-t="shapeScale"></small><button class="link" id="shapeReset" data-t="shapeReset"></button></div>
+</dialog>
 <dialog id="modal"><form method="dialog"><h2 id="modalTitle"></h2><div id="message"></div><div class="buttons"><button type="button" id="cancel"></button><button type="button" class="primary" id="ok"></button></div></form></dialog>
 </body></html>

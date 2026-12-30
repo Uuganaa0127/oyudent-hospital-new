@@ -8,7 +8,7 @@ const {check,be,plist}=M;
 const clinic=path.resolve(__dirname,"../.."),resources=M.base+"Resources/";
 const scripts=["chairs.py","desktop.py","desktop_app.py","doctor_requests.py","hospital.py",
   "phone.html","phone.py","preview.py","stations.py","workforce.py","coordination.py"];
-const guides=["MAC-INTEGRATED.md","WORKFORCE.md","COORDINATION.md","EXCHANGE.md","TAILAN.md",
+const guides=["HOSPITAL-1.md","RIM-ALIGNMENT.md","PRECISION.md","OPERATIONS.md","MAC-INTEGRATED.md","WORKFORCE.md","COORDINATION.md","EXCHANGE.md","TAILAN.md",
   "AUTO-SPLINT.md","SMILE.md","HANDCUE.md","PROJECT-CHATS.md"];
 const types={js:"text/javascript",mjs:"text/javascript",css:"text/css",html:"text/html; charset=utf-8",
   wasm:"application/wasm",json:"application/json",map:"application/json",png:"image/png",

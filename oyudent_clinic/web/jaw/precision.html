@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Arch measurements · Oyudent</title>
+<link rel="stylesheet" href="precision.css">
+<script defer src="precision-core.js"></script>
+<script defer src="precision.js"></script>
+</head>
+<body>
+<header>
+  <div class="emblem"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 25V14a11 11 0 0 1 22 0v11h-5V14a6 6 0 0 0-12 0v11z"/><path d="M2 29h28M5 27v4M27 27v4"/></svg></div>
+  <div><b class="eyebrow" id="where"></b><h1 data-t="title"></h1></div>
+  <span class="space"></span>
+  <button id="language"></button><button id="help" data-t="help"></button><button id="close" data-t="exit"></button>
+</header>
+<main>
+  <section class="stage">
+    <div class="bar">
+      <div id="modes"><button id="surface" data-t="surface"></button><button id="opposing" data-t="opp"></button><button id="map" data-t="map"></button></div>
+      <span class="space"></span>
+      <button id="new" data-t="demo"></button>
+      <button class="primary" id="openA" data-t="openA"></button><button id="openB" data-t="openB"></button>
+      <input type="file" hidden id="file" accept=".stl">
+    </div>
+    <div id="viewport">
+      <div class="status"><span id="source"></span><span id="pitch"></span></div>
+      <canvas id="view" width="1024" height="740" data-a="image"></canvas>
+      <div id="viewTools"><button id="minus" data-a="minus">−</button><button id="fit">100%</button><button id="plus" data-a="plus">+</button></div>
+      <div id="busy" hidden></div>
+    </div>
+    <div id="legend">
+      <span><i class="cross"></i><b data-t="negative"></b></span>
+      <span><i class="band"></i><b id="range"></b></span>
+      <span><i class="apart"></i><b data-t="above"></b></span>
+      <span><i class="missing"></i><b data-t="missing"></b></span>
+    </div>
+    <div class="profile">
+      <div class="line"><strong data-t="profile"></strong><span id="cursor"></span></div>
+      <canvas id="section" width="1024" height="126" data-a="profile"></canvas>
+      <input id="row" type="range" min="0" max="100" value="50" data-a="profile">
+      <div class="line tiny"><span data-t="scale"></span><span id="width"></span></div>
+    </div>
+  </section>
+  <aside>
+    <div id="alert" hidden role="alert"></div>
+    <div class="panel readout">
+      <div class="line"><b id="metric" class="eyebrow"></b><span id="coverage"></span></div>
+      <output id="value">—</output>
+      <div id="detail"></div>
+      <div class="split"><span id="note"></span></div>
+    </div>
+    <div class="panel">
+      <div class="line"><h2 data-t="caliper"></h2><button id="remove" class="link" data-t="undo"></button></div>
+      <p id="pointTip"></p>
+      <ol id="calipers"></ol>
+    </div>
+    <div class="panel controls">
+      <div class="line"><h2 data-t="settings"></h2><button class="link" id="reset" data-t="reset"></button></div>
+      <label><span data-t="axis"></span><select id="axis"></select></label>
+      <div class="pair">
+        <label><span data-t="tiltX"></span><select id="tiltX"></select></label>
+        <label><span data-t="tiltY"></span><select id="tiltY"></select></label>
+      </div>
+      <label><span data-t="grid"></span><select id="res"><option>384</option><option selected>640</option><option>1024</option></select></label>
+      <label><span data-t="threshold"></span><select id="threshold"></select></label>
+      <label id="confirmBox"><input type="checkbox" id="confirmed"><span data-t="confirm"></span></label>
+      <div id="warning" role="status"></div>
+      <button class="primary" id="export" data-t="export"></button>
+    </div>
+  </aside>
+</main>
+<footer><span data-t="safety"></span><span data-t="local"></span></footer>
+<dialog id="info"><h2 id="msgTitle"></h2><p id="msgText"></p><div class="line"><button id="cancel" data-t="cancel"></button><button id="proceed" class="primary" data-t="done"></button></div></dialog>
+</body>
+</html>

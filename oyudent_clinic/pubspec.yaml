@@ -1,7 +1,7 @@
 name: oyudent_clinic
 description: Oyudent Hospital bilingual dental clinic workspace.
 publish_to: none
-version: 0.3.2+7
+version: 1.0.0+8
 environment:
   sdk: '>=3.11.0 <4.0.0'
 dependencies:

@@ -1,6 +1,6 @@
 "use strict";
 // Resource-only upgrade of the verified 0.3.0+5 app. This does not compile
-// native code. Use package.cjs for any native, API or entitlement changes.
+// native code. Only the bundled Python API and web resources are updated.
 const fs = require("node:fs");
 const path = require("node:path");
 const {parseArgs} = require("node:util");
@@ -13,7 +13,7 @@ const web = P.resources + "web/";
 const versionKey = web + "version.json";
 const mapKey = P.resources + "routes.plist";
 const oldVersion = {app_name:"oyudent_clinic",version:"0.3.0",build_number:"5",package_name:"oyudent_clinic"};
-const release = {...oldVersion,version:"0.3.2",build_number:"7"};
+const release = {...oldVersion,version:"1.0.0",build_number:"8"};
 
 // Enumerate only the pinned archive. The original strict reader also checks
 // ZIP permissions, names, CRCs, lengths and local/central record agreement.
@@ -82,7 +82,7 @@ function applyOverlay(files, folder) {
       if (key === versionKey) {
         const requested = JSON.parse(data);
         check(Object.keys(requested).length===4 && Object.keys(release).every(k=>requested[k]===release[k]),
-          "The overlay version must match 0.3.2+7.");
+          "The overlay version must match 1.0.0+8.");
         continue;
       }
       if (files.get(key)?.equals(data)) continue;
@@ -127,6 +127,12 @@ function update({base=source,overlay="overlay",out,verify=false}) {
   check(verify || !fs.existsSync(out), "Choose a fresh output filename.");
   const {native,files}=fromBase(base);
   const changes=applyOverlay(files,overlay);
+  const api=P.resources+"server/hospital.py";
+  check(files.has(api),"Missing bundled clinic API");
+  files.set(api,fs.readFileSync(path.resolve(__dirname,"../../server/hospital.py")));
+  for(const guide of ['HOSPITAL-1.md','RIM-ALIGNMENT.md','OPERATIONS.md','PRECISION.md','MAC-INTEGRATED.md']){
+    files.set(P.resources+'docs/'+guide,fs.readFileSync(path.resolve(__dirname,'../../',guide)));
+  }
   const info=P.metadata(release), seal=M.resourceSeal(files);
   const exe=M.universal(slices(native),info,seal);
   verifyNative(native,exe,info,seal);

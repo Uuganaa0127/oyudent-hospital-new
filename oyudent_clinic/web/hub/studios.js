@@ -1,0 +1,155 @@
+(() => {
+'use strict';
+const M=window.OyudentClinic;
+const limit=128*1024*1024;
+const types={upper:['stl','ply','obj'],lower:['stl','ply','obj'],cbct:['zip','dicom','dcm'],photo:['jpg','jpeg','png','webp'],document:['pdf']};
+const ext=f=>f.name.split('.').pop().toLowerCase();
+const mime=f=>({jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',png:'image/png'})[ext(f)];
+const list=mn=>[
+ ['rim',mn?'Хоршилтын хавтгай':'Rim alignment','rim',mn?'Кампер, хүүхэн хараа, Фокс':'Camper · interpupillary · Fox'],
+ ['smile',mn?'Инээмсэглэл AI':'Smile AI','smile',mn?'Нүүрний цэг ба инээмсэглэл':'Facial landmarks & smile cant'],
+ ['ortho','Oyudent Ortho','tooth',mn?'CBCT ба скан':'3D anatomy, CBCT & scans'],
+ ['splint','Auto Splint','arch',mn?'Шүдний чиг':'Splint design & inspection'],
+ ['arch',mn?'Нумын хэмжилт':'Arch measurements','rim',mn?'STL хэмжилт':'STL calipers & cross-sections'],
+ ['gap',mn?'Завсар хэмжих':'Splint clearance','studios',mn?'Хоёр нумын зай':'Paired surface gap & sensitivity'],
+ ['jaw',mn?'Эрүүний хөдөлгөөн':'Jaw Studio','camera',mn?'Хөдөлгөөн ба дүрслэл':'Motion, scans & visualization']
+];
+function local(mode,key,value){
+ return new Promise((resolve,reject)=>{
+  const r=indexedDB.open('oyudent-case-files',1);
+  r.onupgradeneeded=()=>r.result.createObjectStore('attachments');
+  r.onerror=()=>reject(r.error);
+  r.onsuccess=()=>{
+   const db=r.result;
+   try{
+    const tx=db.transaction('attachments',mode==='get'?'readonly':'readwrite'),store=tx.objectStore('attachments');
+    const req=mode==='put'?store.add(value,key):store[mode](key);
+    tx.oncomplete=()=>{db.close();resolve(req.result)};
+    tx.onabort=()=>{db.close();reject(tx.error||Error('File storage failed.'))};
+   }catch(e){db.close();reject(e)}
+  };
+ });
+}
+async function get(ctx,f){
+ const data=ctx.remote?await ctx.api('blob/'+f.blob):await local('get',f.blob);
+ const bytes=new Uint8Array(data);
+ if(bytes.length!==f.size)throw Error('Missing file. Check the source workstation.');
+ return bytes;
+}
+async function attach(ctx,file,kind,name,done){
+ const {T,patient:p}=ctx;
+ name=name.trim();
+ if(!name||name.length>80||!file?.name?.includes('.')||!types[kind]?.includes(ext(file))||file.size<1||file.size>limit)throw Error(T('Check case name, file type and size (128 MB limit).','Кейс нэр, файлын төрөл, хэмжээг (128 МБ) шалгана уу.'));
+ const rows=ctx.rows('files'),group=rows.filter(f=>f.patient===p.id&&f.case===name);
+ if(group.reduce((a,b)=>a+b.size,file.size)>2*limit)throw Error('Maximum case size is 256 MB.');
+ if(group.some(f=>f.kind===kind&&(['upper','lower'].includes(kind)||kind==='cbct'&&(ext(f)==='zip'||ext(file)==='zip'))))throw Error(T('Scan already present. Use a new case name.','Скан бүртгэсэн байна. Шинэ кейс нээнэ үү.'));
+ const data=new Uint8Array(await file.arrayBuffer());
+ let key;
+ if(ctx.remote)key=(await ctx.api('blob','POST',data)).key;
+ else {key=Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join('');await local('put',key,data)}
+ try{
+  await ctx.commit('files',[{id:M.next(rows),patient:p.id,author:ctx.actor,case:name,name:file.name,kind,blob:key,date:new Date().toISOString(),size:file.size}]);
+ }catch(e){
+  if(ctx.remote)await ctx.api('blob/'+key,'DELETE').catch(()=>{});
+  else await local('delete',key).catch(()=>{});
+  throw e;
+ }
+ done(name);
+}
+function preview(ctx,file,accept){
+ const {T,E}=ctx,url=URL.createObjectURL(file);
+ const dlg=ctx.modal(ctx.patient.name+' · '+M.chart(ctx.patient.id),'<img class="photo" alt="Photo" src="'+url+'"><p>'+E(file.name)+'</p>',accept?T('Confirm & attach','Шалгаж хадгалах'):null,accept);
+ dlg.addEventListener('close',()=>URL.revokeObjectURL(url),{once:true});
+ dlg.querySelector('img').onerror=()=>{dlg.querySelector('.warn').textContent='Invalid photo.';const ok=dlg.querySelector('[type=submit]');if(ok)ok.disabled=true};
+}
+async function phone(ctx,name,done){
+ const {api,E,T}=ctx;
+ const d=ctx.modal(T('Receive a phone photo','Утаснаас зураг авах'),'<b>'+E(ctx.patient.name)+' · '+E(name)+'</b><div class="pairing"></div>');
+ const slot=d.querySelector('.pairing');let info,timer,received=false;
+ const cancel=()=>{clearTimeout(timer);if(info&&!received)api('phone/'+info.code,'DELETE').catch(()=>{})};
+ d.addEventListener('close',cancel);
+ try{
+  info=await api('phone/start','POST');
+  if(!d.open)return cancel();
+  slot.innerHTML='<p>'+T('Connect to the clinic Wi-Fi. Verify the server certificate. Open the address, then enter the separate code.','Эмнэлгийн Wi-Fi-д холбогдож гэрчилгээг шалгана уу. Хаягийг нээгээд код оруулна уу.')+'</p><div id="qr"></div><strong>'+E(info.url)+'</strong><h1>'+E(info.code)+'</h1><small>'+info.expires+' '+T('seconds · one photo','секунд · нэг зураг')+'</small>';
+  if(window.oyudentQR)window.oyudentQR(info.url,d.querySelector('#qr'));
+  async function check(){
+   try{
+    if(!d.isConnected||!d.open)return cancel();
+    const r=await api('phone/'+info.code);if(!d.open)return;
+    if(r.status==='waiting'){timer=setTimeout(check,1500);return}
+    const file=new File([Uint8Array.from(atob(r.image),x=>x.charCodeAt(0))],'phone-'+Date.now()+'.jpg',{type:'image/jpeg'});
+    received=true;d.close();preview(ctx,file,()=>attach(ctx,file,'photo',name,done));
+   }catch(e){slot.textContent=e.message}
+  }
+  timer=setTimeout(check,1200);
+ }catch(e){slot.textContent=e.message}
+}
+function selectFiles(id,files,photo){
+ if(['rim','smile'].includes(id))return files.filter(f=>f.kind==='photo'&&f.id===photo);
+ if(id==='ortho')return files.filter(f=>f.kind==='cbct'||['upper','lower'].includes(f.kind)&&ext(f)==='stl');
+ if(['gap','arch'].includes(id))return files.filter(f=>['upper','lower'].includes(f.kind)&&ext(f)==='stl');
+ if(id==='splint')return files.filter(f=>['upper','lower'].includes(f.kind));
+ return [];
+}
+async function open(ctx,id,group,name){
+ const {mn,T,E}=ctx,linked=!!group;
+ const selected=list(mn).find(x=>x[0]===id);if(!selected)return;
+ const title=selected[1],isRim=['rim','smile'].includes(id),isArch=['arch','gap'].includes(id);
+ const files=linked?selectFiles(id,group,+document.getElementById('photo')?.value):[];
+ if(linked&&!files.length)throw Error(id==='jaw'?T('Open Jaw Studio from Dental studios and import your scan there.','Студи хэсэгт Эрүүний хөдөлгөөн нээнэ үү.'):isRim?T('Choose a photo first.','Эхлээд зураг сонгоно уу.'):T('Attach a compatible scan in this case first.','Тохирох скан нэмж оруулна уу.'));
+ if(isRim&&files[0]?.size>16777216)throw Error('Use an image under 16 MB.');
+ if(linked&&id==='gap'&&files.length!==2)throw Error('Select a case containing both STL arches.');
+ const source=isRim?'jaw/rim.html'+(id==='smile'?(mn?'#smile-mn':'#smile'):mn?'#mn':''):
+ isArch?'jaw/precision.html'+(id==='gap'?(mn?'#splint-mn':'#splint'):mn?'#mn':''):
+ id==='jaw'?'jaw/index.html':'assets/assets/studios/'+id+'.html'+(linked?'#case':'');
+ const dlg=document.createElement('dialog');dlg.className='embed';dlg.setAttribute('aria-label',title);
+ dlg.innerHTML='<div class="hrow"><b>'+E(title)+'</b><small>'+E(linked?M.chart(ctx.patient.id)+' · '+ctx.patient.name+' / '+name+' · '+files.map(f=>f.name).join(', '):T('Practice workspace · no patient linked','Туршилт · үйлчлүүлэгч сонгоогүй'))+'</small><button class="hbtn mini">'+T('Back to clinic','Эмнэлэг рүү буцах')+'</button></div><div class="loading">'+T('Opening…','Нээж байна…')+'</div>';
+ document.body.append(dlg);dlg.showModal();
+ dlg.onclose=()=>dlg.remove();
+ const frame=document.createElement('iframe');frame.title=title;frame.referrerPolicy='no-referrer';
+ let ready=false,sent=false;const kind=isRim?'rim':isArch?'precision':null;
+ async function close(){
+  if(kind&&ready&&frame.isConnected){frame.contentWindow.postMessage({type:'oyudent-request-close-'+kind},location.origin);return}
+  if(!frame.isConnected||await window.oyudentConfirm(T('Close the studio? Export any unsaved work first.','Студи хаах уу? Хадгалаагүй ажлаа экспортлоорой.'),mn))dlg.close();
+ }
+ dlg.querySelector('button').onclick=close;
+ dlg.oncancel=e=>{e.preventDefault();close()};
+ try{
+  const payload=[];
+  for(const f of files)payload.push({name:f.name,kind:f.kind,ext:ext(f),bytes:await get(ctx,f)});
+  if(!dlg.isConnected||!dlg.open)return;
+  function send(){
+   if(!linked||sent||!dlg.open)return;sent=true;
+   const msg=isRim?{type:'oyudent-rim-photo',name:files[0].name,mime:mime(files[0]),bytes:payload[0].bytes.buffer}:isArch?{type:'oyudent-precision-case',files:payload.map(x=>({...x,bytes:x.bytes.buffer}))}:{type:'oyudent-case',files:payload};
+   frame.contentWindow.postMessage(msg,location.origin,payload.map(p=>p.bytes.buffer));
+  }
+  function receive(e){
+   if(e.origin!==location.origin||e.source!==frame.contentWindow||!kind)return;
+   if(e.data?.type==='oyudent-'+kind+'-ready'){ready=true;send()}
+   if(e.data?.type==='oyudent-close-'+kind)dlg.close();
+  }
+  window.addEventListener('message',receive);
+  const cleanup=()=>{window.removeEventListener('message',receive);observer.disconnect();dlg.remove()};
+  const observer=new MutationObserver(()=>{if(!dlg.isConnected)cleanup()});
+  observer.observe(document.body,{childList:true});
+  dlg.onclose=cleanup;
+  frame.onload=()=>{if(!kind)send();try{for(const k of ['pointerdown','keydown','wheel'])frame.contentDocument.addEventListener(k,ctx.touch,{capture:true,passive:true})}catch{}};
+  frame.src=source;dlg.lastChild.replaceWith(frame);
+ }catch(e){dlg.remove();throw e}
+}
+async function action(ctx,a,id,name,done){
+ const {E,T}=ctx;
+ if(a==='file'){
+  const d=ctx.modal(T('Attach to ','Файл нэмэх · ')+ctx.patient.name,
+   '<label>'+T('Case name','Кейсийн нэр')+'<input name="case" maxlength="80" required value="'+E(name)+'"></label><label>'+T('Type','Төрөл')+
+   '<select name="kind">'+Object.keys(types).map((k,i)=>'<option value="'+k+'" '+(k==='photo'?'selected':'')+'>'+E(T(['Upper','Lower','CBCT','Photo','Document'][i],['Дээд','Доод','CBCT','Зураг','Баримт'][i]))+'</option>').join('')+'</select></label><input type="file" required name="file" accept=".jpg,.jpeg,.png,.webp">',
+   T('Attach to chart','Картанд хадгалах'),f=>attach(ctx,f.file,f.kind,f.case,done));
+  const i=d.querySelector('input[type=file]');d.querySelector('select').onchange=e=>{i.value='';i.accept=types[e.target.value].map(x=>'.'+x).join(',')};
+ }else if(a==='phone')await phone(ctx,name,done);
+ else if(a==='preview'){
+  const f=ctx.rows('files').find(x=>x.patient===ctx.patient.id&&x.kind==='photo'&&x.id===+id);if(f)preview(ctx,new File([await get(ctx,f)],f.name,{type:mime(f)}));
+ }else await open(ctx,id,a==='caseStudio'?ctx.rows('files').filter(x=>x.patient===ctx.patient.id&&x.case===name):null,name);
+}
+window.OyudentStudios={list,action,selectFiles};
+})();

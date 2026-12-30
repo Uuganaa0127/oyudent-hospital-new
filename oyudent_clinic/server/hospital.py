@@ -3,6 +3,7 @@ import argparse
 from contextlib import closing
 import hashlib
 import hmac
+from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -11,9 +12,11 @@ import re
 import secrets
 import sqlite3
 import sys
+from tempfile import TemporaryDirectory
+from threading import BoundedSemaphore
 import time
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 ROLES = {
     'admin': 'team hr schedule patients records care billing stock lab portal dashboard assistant catalog',
@@ -76,6 +79,39 @@ def date(value, day=False):
     except ValueError:
         raise Problem('Check the date.') from None
 
+def visit_time(value):
+    """The clinic host's time zone defines Dart's zone-less wall clocks."""
+    try:
+        return date(value).astimezone(timezone.utc)
+    except (OSError, OverflowError, ValueError):
+        raise Problem('Check the appointment date and time zone.') from None
+
+def check_bookings(visits, previous):
+    """Compare the final branch schedule, including rows hidden from the client.
+
+    check_visit locks existing times, people and durations. Old conflicts do
+    not prevent unrelated edits, check-ins, cancellations or chart updates.
+    """
+    fresh = visits.keys() - {v['id'] for v in previous}
+    if not fresh:
+        return
+    slots = sorted((visit_time(v['start']), ident) for ident, v in visits.items()
+                   if v['stage'] != 'cancelled')
+    # Track the latest end for all slots and separately for new slots. This
+    # detects an old slot after a new one even amid older overlapping rows.
+    latest, latest_new = {}, {}
+    for start, ident in slots:
+        row = visits[ident]
+        end = start + timedelta(minutes=row['minutes'])
+        incoming = ident in fresh
+        compare = latest if incoming else latest_new
+        for resource in (('dentist', row['dentist']), ('patient', row['patient'])):
+            check(start >= compare.get(resource, start),
+                  'This doctor or patient already has an appointment at that time.', 409)
+            latest[resource] = max(latest.get(resource, end), end)
+            if incoming:
+                latest_new[resource] = end
+
 def tooth(value):
     check(type(value) is int and 1 <= value // 10 <= 4 and 1 <= value % 10 <= 8,
           'Choose a valid permanent tooth.')
@@ -118,6 +154,34 @@ def init(path):
         """)
         request_module().init_requests(db)
         db.commit()
+
+def backup(database, destination):
+    """Publish only a standalone, checked copy. Never rewrite the live DB."""
+    source, target = Path(database).resolve(), Path(destination).absolute()
+    if not source.is_file():
+        raise FileNotFoundError('No database to back up.')
+    if target.exists():
+        raise FileExistsError('Choose a new backup filename.')
+    with TemporaryDirectory(dir=target.parent) as folder:
+        staged = Path(folder) / 'hospital.sqlite'
+        staged.touch(mode=0o600, exist_ok=False)
+        with closing(sqlite3.connect(source.as_uri()+'?mode=ro', uri=True)) as db, \
+                closing(sqlite3.connect(staged)) as copy:
+            db.backup(copy)
+            copy.execute('PRAGMA journal_mode=DELETE')
+            copy.execute('PRAGMA secure_delete=ON')
+            with copy:
+                copy.execute('DELETE FROM sessions')
+                # A scope is assigned only on successful attachment to a
+                # record. Pending phone handoffs themselves are memory-only.
+                copy.execute('DELETE FROM files WHERE scope IS NULL')
+            copy.execute('VACUUM')
+            if (copy.execute('PRAGMA integrity_check').fetchall() != [('ok',)] or
+                    copy.execute('PRAGMA foreign_key_check').fetchone() or
+                    copy.execute('SELECT 1 FROM sessions UNION ALL SELECT 1 FROM files WHERE scope IS NULL LIMIT 1').fetchone()):
+                raise sqlite3.DatabaseError('The backup failed verification.')
+        # Publish atomically without replacing even a concurrently created file.
+        os.link(staged, target)
 
 def password_hash(password, salt):
     return hashlib.pbkdf2_hmac('sha256',password.encode(),salt,600000)
@@ -487,6 +551,7 @@ def validate(data, old=None):
             active_patients.add(v['patient'])
         check(isinstance(v['examined'],list))
         for t in v['examined']:tooth(t)
+    check_bookings(visits, old.get('visits', []))
     for row in data['entries']:
         fields(row,'service','lot material note')
         date(row['date'])
@@ -686,6 +751,78 @@ def save(db,branch,who,body,doctor_id):
     audit(db,user,branch,'Saved '+', '.join(changed))
     return {'revision':rev+1}
 
+BRIEFING_SLOT = BoundedSemaphore(1)
+
+def ollama_request(path, payload, limit):
+    """Direct loopback only. Never forward HTTP headers, proxy or redirect."""
+    error = 'Cannot read the local Ollama response. Check the installed model and retry.'
+    try:
+        with closing(HTTPConnection('127.0.0.1', 11434, timeout=20)) as conn:
+            conn.request('POST', path, json.dumps(payload).encode(), {'Content-Type': 'application/json'})
+            response = conn.getresponse()
+            check(response.status == 200, error, 503)
+            raw = response.read(limit+1)
+        check(len(raw) <= limit, error, 502)
+        result = json.loads(raw)
+        check(isinstance(result, dict) and 'error' not in result, error, 502)
+        return result
+    except (OSError, HTTPException, ValueError, RecursionError):
+        raise Problem(error, 503) from None
+
+def draft_briefing(counts, mongolian):
+    model = os.environ.get('OYUDENT_OLLAMA_MODEL', '').strip()
+    check(model, 'Briefing is off. Set OYUDENT_OLLAMA_MODEL to an installed local model and restart the hospital server.', 503)
+    check(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,63}(?::[A-Za-z0-9][A-Za-z0-9_.-]{0,63})?', model)
+          and 'cloud' not in model.lower(), 'Configure a local Ollama model name and optional tag.', 503)
+    check(BRIEFING_SLOT.acquire(blocking=False), 'Another handover is in progress. Try again shortly.', 429)
+    try:
+        # Even a loopback Ollama daemon can expose cloud-backed aliases.
+        # Send no counts until the daemon reports local model weights.
+        info = ollama_request('/api/show', {'model':model}, 1024*1024)
+        details = info.get('details')
+        check(isinstance(details, dict) and details.get('format') in ('gguf','safetensors') and
+              not any(d.get(k) for d in (info, details) for k in ('remote_host','remote_model')),
+              'This model is not verified as local. Select an installed local model.', 503)
+        language = 'Mongolian using Cyrillic' if mongolian else 'English'
+        prompt = ('Write a short factual reception handover in ' + language +
+                  ' using only today’s appointment counts below. Preserve each count. '
+                  'Do not add names, explanations, advice, estimates or other details.\n' +
+                  json.dumps(counts))
+        result = ollama_request('/api/generate', {
+            'model': model, 'prompt': prompt, 'stream': False, 'think': False,
+            'options': {'temperature': 0, 'num_predict': 240},
+        }, 65536)
+        draft = result.get('response')
+        check(result.get('done') is True and isinstance(draft, str) and draft.strip()
+              and len(draft) <= 1200 and '<think>' not in draft.lower(),
+              'The local model returned no usable draft. Review the schedule directly.', 502)
+        return {'draft': draft.strip()}
+    finally:
+        BRIEFING_SLOT.release()
+
+def briefing(db, branch, who, doctor_id, digest, mongolian):
+    check(who['role'] in ('admin','reception') or (who['role']=='doctor' and doctor_id),
+          'Schedule access is required for a handover.', 403)
+    # Only these fixed keys and integer totals leave the server process.
+    # Count appointments by scheduled start on the clinic host's calendar.
+    today = datetime.now().date()
+    counts = dict(booked=0, arrived=0, finished=0, cancelled=0)
+    data = json.loads(db.execute('SELECT data FROM branches WHERE id=?', (branch,)).fetchone()[0])
+    for visit in data['visits']:
+        if who['role']=='doctor' and visit['dentist'] != doctor_id:
+            continue
+        if visit_time(visit['start']).astimezone().date() == today:
+            counts[visit['stage']] += 1
+    # End the GET snapshot before model I/O. Other chairs can write and
+    # checkpoint the WAL during inference, including revoking this session.
+    db.commit()
+    draft = draft_briefing(counts, mongolian)
+    active = db.execute("""SELECT 1 FROM sessions s JOIN accounts a ON s.user=a.user
+        WHERE s.key=? AND s.expires>? AND a.active=1 AND a.user=? AND a.role=? AND a.branch=?""",
+        (digest, time.time(), who['user'], who['role'], who['branch'])).fetchone()
+    check(active and doctor_id==linked_doctor(db,who,branch), 'Sign in again to continue.', 401)
+    return draft
+
 def api(db,method,path,headers,body,phone=None):
     try:
         return dispatch(db,method,path,headers,body,phone)
@@ -749,6 +886,8 @@ def dispatch(db,method,path,headers,body,phone=None):
           branches=[dict(r) for r in db.execute('SELECT id,name FROM branches WHERE id=? OR ? ORDER BY id',(branch,admin))],
           events=[dict(r) for r in db.execute('SELECT date,user,action FROM events WHERE branch=? ORDER BY id DESC LIMIT 40',(branch,))] if admin else [])
     check(role!='doctor' or doctor_id,'Approve your doctor invitation first.',403)
+    if route in ('GET briefing','GET briefing/mn'):
+        return briefing(db, branch, who, doctor_id, digest, path.endswith('/mn'))
     if path.startswith('phone/'):
         check(admin or role=='doctor','Only clinical staff can request a photo.',403)
         check(phone is not None,'Start the main server to receive photos.',503)
@@ -852,10 +991,10 @@ if __name__=='__main__':
     args=parser.parse_args()
     os.umask(0o077)
     if args.backup:
-        if not args.database.is_file():parser.error('No database to back up.')
-        args.backup.touch(exist_ok=False)
-        with closing(sqlite3.connect(args.database)) as db, closing(sqlite3.connect(args.backup)) as target:
-            db.backup(target)
+        try:
+            backup(args.database, args.backup)
+        except (OSError, sqlite3.Error) as err:
+            parser.error(str(err))
     else:
         args.database.parent.mkdir(parents=True,exist_ok=True)
         init(args.database)
