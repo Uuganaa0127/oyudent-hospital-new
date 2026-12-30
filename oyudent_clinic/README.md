@@ -1,6 +1,8 @@
 # Oyudent Hospital for Windows, Mac and web
 
-## Hospital 0.3.0
+## Hospital 0.3.2
+
+[Rim alignment](RIM-ALIGNMENT.md) appears in Oyudent Ortho and Jaw Studio. Try a frontal view and both profiles using fictional material. Closing the comparison returns to the open study.
 
 The [universal Mac application](MAC-INTEGRATED.md) and the Windows package use the same bundled Flutter workspace. See [Workforce](WORKFORCE.md) for leave approval, expiry alerts and gross pay planning, [Care coordination](COORDINATION.md) for doctor-owned tasks, and [Record exchange](EXCHANGE.md) for the single-patient FHIR R4 JSON preview. The new branch-specific review panel in Management remains admin-only.
 
@@ -8,7 +10,7 @@ No local DenCT paired data is packaged. The integrated Ortho studio falls back t
 
 See [Auto Splint 0.4.1](AUTO-SPLINT.md) for the new comparison workflow, projected-area navigation, test results and references. [Project chats](PROJECT-CHATS.md) now retains separate device-local requests and follow-ups for 15 modules.
 
-For the integrated Windows build, run `flutter build web --no-pub --no-web-resources-cdn --no-web-content-hash` and then `tool/package_integrated.ps1` with the WebView2 libraries and embedded Python 3.12 paths. Use a fresh `-Root` for repeat builds. The 0.3.0 ZIP contains a Windows executable with a single embedded Flutter workspace for the demo, the main PC and four workstations. The workstation connection file contains the server address and public certificate. Sharing is opt-in and stops when the main window closes. Review the [network and phone setup](QUICKSTART.md).
+For the integrated Windows build, run `flutter build web --no-pub --no-web-resources-cdn --no-web-content-hash` and then `tool/package_integrated.ps1` with the WebView2 libraries and embedded Python 3.12 paths. Use a fresh `-Root` for repeat builds. The ZIP contains a Windows executable with a single embedded Flutter workspace for the demo, the main PC and four workstations. The workstation connection file contains the server address and public certificate. Sharing is opt-in and stops when the main window closes. Review the [network and phone setup](QUICKSTART.md).
 
 Start with the [Windows and workflow guide](QUICKSTART.md). The local demo now opens **Apps**. A signed-in administrator can open **Apps** from Management and a linked doctor can open it from My day. Reception, billing, lab, stock and patient accounts keep their dedicated workspaces. See [clinic reports](TAILAN.md), [shift planning](STAFFING.md), [HandCue](HANDCUE.md), [Smile AI](SMILE.md) and [project chat starters](PROJECT-CHATS.md).
 

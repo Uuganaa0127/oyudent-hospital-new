@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Rim alignment · Oyudent</title>
+<link rel="stylesheet" href="rim.css">
+<script defer src="rim-geometry.js"></script>
+<script defer src="rim.js"></script>
+</head>
+<body>
+<header>
+  <div class="mark"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M2 10l12-6 12 6-12 6zM2 15l12 6 12-6M2 20l12 6 12-6"/></svg></div>
+  <div class="identity"><span>OYUDENT</span><h1 data-t="name"></h1></div>
+  <div class="spacer"></div>
+  <button class="subtle" id="lang"></button>
+  <button id="guide" class="subtle" data-t="help"></button>
+  <button class="plain" id="close" data-a="close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</header>
+<main>
+ <section class="left">
+  <div class="viewbar">
+    <div id="tabs" role="group" data-a="views"></div>
+    <button class="primary" id="upload"><svg viewBox="0 0 24 24"><path d="M4 15v5h16v-5M12 15V3m-5 5 5-5 5 5"/></svg><span data-t="upload"></span></button>
+    <input type="file" hidden id="file" accept="image/png,image/jpeg,image/webp,.jpg,.jpeg,.png,.webp">
+  </div>
+  <div class="canvasArea">
+   <div id="photo"><canvas id="canvas" role="application" tabindex="0" data-a="canvas"></canvas></div>
+   <div class="topTag" id="source"></div>
+   <div id="empty" hidden><svg viewBox="0 0 32 32"><rect x="2" y="5" width="28" height="22" rx="4"/><circle cx="22" cy="12" r="2"/><path d="M2 23l9-9 9 9 5-5 5 5"/></svg><b data-t="empty"></b><span id="emptyHint"></span><button id="choose" data-t="upload"></button></div>
+   <div id="hud">
+    <button id="undo" data-a="undo"><svg viewBox="0 0 24 24"><path d="M9 4L3 10l6 6M3 10h11a6 6 0 0 1 0 12h-3"/></svg></button>
+    <button id="redo" data-a="redo"><svg viewBox="0 0 24 24"><path d="M15 4l6 6-6 6m6-6H10a6 6 0 0 0 0 12h3"/></svg></button>
+    <i></i>
+    <button id="minus" data-a="out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    <button id="fit" data-a="fit">100%</button>
+    <button id="plus" data-a="in"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+    <i></i>
+    <button id="pan" data-a="pan" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/></svg></button>
+    <button id="hide" data-a="hide" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+   </div>
+  </div>
+  <div class="legend"><span><i></i><b id="refKey"></b></span><span><i></i><b data-t="fox"></b></span><span><i></i><b data-t="parallel"></b></span></div>
+ </section>
+ <aside>
+   <section class="reading">
+    <div class="eyebrow" data-t="difference"></div>
+    <div class="angle"><output id="angle" aria-live="polite">—</output><div class="angles"><svg viewBox="0 0 110 54"><path d="M5 27H105" stroke="#3de0cc"/><path id="deltaRay" d="M5 27H105" stroke="#ffb969"/></svg></div></div>
+    <p id="direction"></p>
+    <div class="slopes"><span id="slopeName"></span><b id="refSlope"></b><span data-t="fox"></span><b id="foxSlope"></b></div>
+   </section>
+   <section class="controls">
+    <div class="line"><h2 data-t="points"></h2><button id="reset" class="link" data-t="clear"></button></div>
+    <div id="tragus" hidden><label for="site" data-t="site"></label><select id="site"><option value="" data-t="select"></option><option value="superior" data-t="superior"></option><option value="middle" data-t="middle"></option><option value="inferior" data-t="inferior"></option></select></div>
+    <div id="points"></div>
+    <p id="hint" role="status"></p>
+    <label class="toggle"><input type="checkbox" id="parallel" checked><span data-t="showGuide"></span></label>
+    <div class="exports">
+      <button id="png" data-t="png"></button>
+      <button id="csv" data-t="csv"></button>
+    </div>
+    <button class="link" id="new"></button>
+   </section>
+ </aside>
+</main>
+<footer><span data-t="safety"></span><span data-t="privacy"></span></footer>
+<dialog id="modal"><form method="dialog"><h2 id="modalTitle"></h2><div id="message"></div><div class="buttons"><button type="button" id="cancel"></button><button type="button" class="primary" id="ok"></button></div></form></dialog>
+</body></html>

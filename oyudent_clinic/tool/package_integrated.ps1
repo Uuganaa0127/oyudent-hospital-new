@@ -1,5 +1,5 @@
 param(
-  [string]$Root = "$PSScriptRoot\..\build\integrated-030",
+  [string]$Root = "$PSScriptRoot\..\build\integrated-032",
   [string]$Libraries = 'C:\workspace\Oyudent-Ortho-060\stage',
   [string]$Runtime = "$PSScriptRoot\..\..\tooth-ai\runtime",
   [switch]$StageOnly
@@ -7,8 +7,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $clinic = (Resolve-Path "$PSScriptRoot\..").Path
 $stage = [IO.Path]::GetFullPath($Root)
-$dest = Join-Path $stage 'Oyudent-Hospital-0.3.0'
-$package = Join-Path $stage 'Oyudent-Hospital-0.3.0-Windows-x64.zip'
+$dest = Join-Path $stage 'Oyudent-Hospital-0.3.2'
+$package = Join-Path $stage 'Oyudent-Hospital-0.3.2-Windows-x64.zip'
 if ((Test-Path $dest) -or (Test-Path $package)) { throw 'Choose a fresh output directory.' }
 New-Item -ItemType Directory -Path "$dest\runtime","$dest\server","$dest\docs" | Out-Null
 $fx = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
@@ -53,7 +53,7 @@ foreach ($mesh in Get-ChildItem $dest -Recurse -File -Filter '*.stl') {
     if ($mesh.DirectoryName -ne "$dest\web\jaw\examples" -or $mesh.Name -notin 'upper.stl','lower.stl','lower-before.stl') {throw 'Unexpected 3D model.'}
 }
 if ($StageOnly) {Write-Output $dest;return}
-if ((Get-Content -Raw -LiteralPath "$dest\web\version.json"|ConvertFrom-Json).version -ne '0.3.0') {throw 'Rebuild Flutter.'}
+if ((Get-Content -Raw -LiteralPath "$dest\web\version.json"|ConvertFrom-Json).version -ne '0.3.2') {throw 'Rebuild Flutter.'}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory($dest,$package,[IO.Compression.CompressionLevel]::Optimal,$true)
 Get-Item $package | Select-Object FullName, Length

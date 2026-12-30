@@ -1,6 +1,8 @@
 # Oyudent Hospital
 
-## Version 0.3.0
+## Version 0.3.2
+
+Open **Apps → Oyudent Ortho → Rim alignment** for the [occlusal rim training tool](oyudent_clinic/RIM-ALIGNMENT.md). Compare a Fox plate with the pupil line and Camper’s line using the built-in examples. The same tool opens in Jaw Studio.
 
 Run the bilingual Flutter workspace on [Windows](oyudent_clinic/QUICKSTART.md) or [Mac](oyudent_clinic/MAC-INTEGRATED.md). Use the main Windows computer for a shared clinic, then connect workstations with its public pairing file. The Mac desktop demo works offline. The shared client uses Python 3.11 or later on macOS.
 

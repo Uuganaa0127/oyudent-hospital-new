@@ -68,6 +68,7 @@ void main() {
           'jaw-replay.js',
           'case-import.js',
           'studio-navigation.js',
+          'rim-launch.js',
         ]),
       );
       final styles = RegExp(
@@ -77,6 +78,12 @@ void main() {
       final resources = {
         for (final name in scripts) name: 'text/javascript',
         for (final name in styles) name: 'text/css',
+        'rim.html': 'text/html',
+        'rim.css': 'text/css',
+        'rim-geometry.js': 'text/javascript',
+        'rim.js': 'text/javascript',
+        'rim-front.png': 'image/png',
+        'rim-profile.png': 'image/png',
         'bite-worker.js': 'text/javascript',
         'jaw-tracking-worker.js': 'text/javascript',
         'jaw-motion.js': 'text/javascript',
