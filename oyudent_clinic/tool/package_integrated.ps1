@@ -1,5 +1,5 @@
 param(
-  [string]$Root = "$PSScriptRoot\..\build\integrated-100",
+  [string]$Root = "$PSScriptRoot\..\build\integrated-101",
   [string]$Libraries = 'C:\workspace\Oyudent-Ortho-060\stage',
   [string]$Runtime = "$PSScriptRoot\..\..\tooth-ai\runtime",
   [switch]$StageOnly
@@ -7,8 +7,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $clinic = (Resolve-Path "$PSScriptRoot\..").Path
 $stage = [IO.Path]::GetFullPath($Root)
-$dest = Join-Path $stage 'Oyudent-Hospital-1.0.0'
-$package = Join-Path $stage 'Oyudent-Hospital-1.0.0-Windows-x64.zip'
+$dest = Join-Path $stage 'Oyudent-Hospital-1.0.1'
+$package = Join-Path $stage 'Oyudent-Hospital-1.0.1-Windows-x64.zip'
 if ((Test-Path $dest) -or (Test-Path $package)) { throw 'Choose a fresh output directory.' }
 New-Item -ItemType Directory -Path "$dest\runtime","$dest\server","$dest\docs" | Out-Null
 $fx = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
@@ -45,7 +45,7 @@ Copy-Item -LiteralPath "$clinic\..\dental-cad\README.md" -Destination "$dest\doc
 Copy-Item -LiteralPath "$Libraries\README.md" -Destination "$dest\docs\ORTHO.md"
 $check = Start-Process -FilePath "$dest\Oyudent-Hospital.exe" -ArgumentList '--check' -Wait -PassThru -WindowStyle Hidden
 if ($check.ExitCode) {throw 'Local API self-test failed.'}
-foreach ($file in 'web\hub\app.js','web\hub\style.css','web\jaw\precision.html','web\jaw\rim.html','web\main.dart.js','web\jaw\index.html','web\assets\assets\studios\ortho.html','web\assets\assets\studios\splint.html','web\assets\lib\smile\smile_camera.html','web\assets\project-chats\01-Hospital-home.md') {
+foreach ($file in 'web\hub\app.js','web\hub\studies.js','web\hub\style.css','web\jaw\precision.html','web\jaw\rim.html','web\main.dart.js','web\jaw\index.html','web\assets\assets\studios\ortho.html','web\assets\assets\studios\splint.html','web\assets\lib\smile\smile_camera.html','web\assets\project-chats\01-Hospital-home.md') {
     if (!(Test-Path -LiteralPath "$dest\$file" -PathType Leaf)){throw "Missing $file"}
 }
 if (Get-ChildItem $dest -Recurse -File -Include '*.sqlite*','*.db','*.dcm','*.log','*.safetensors','*.pdb','*.pem','*.oyuhospital','*.pyc','*.key') { throw 'Check unintended files before distributing' }
@@ -53,7 +53,7 @@ foreach ($mesh in Get-ChildItem $dest -Recurse -File -Filter '*.stl') {
     if ($mesh.DirectoryName -ne "$dest\web\jaw\examples" -or $mesh.Name -notin 'upper.stl','lower.stl','lower-before.stl') {throw 'Unexpected 3D model.'}
 }
 if ($StageOnly) {Write-Output $dest;return}
-if ((Get-Content -Raw -LiteralPath "$dest\web\version.json"|ConvertFrom-Json).version -ne '1.0.0') {throw 'Rebuild Flutter.'}
+if ((Get-Content -Raw -LiteralPath "$dest\web\version.json"|ConvertFrom-Json).version -ne '1.0.1') {throw 'Rebuild Flutter.'}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory($dest,$package,[IO.Compression.CompressionLevel]::Optimal,$true)
 Get-Item $package | Select-Object FullName, Length

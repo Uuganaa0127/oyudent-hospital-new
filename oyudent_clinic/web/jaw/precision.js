@@ -14,6 +14,10 @@
  threshold:['Display band','Харуулах хязгаар'],tiltX:['Tilt U','Налуу U'],tiltY:['Tilt V','Налуу V'],
  confirm:['I verified millimetres, common coordinates and axis direction for both test scans.','Хоёр туршилтын загварын мм нэгж, координат болон тэнхлэгийн чиглэлийг шалгасан.'],
  export:['Export measurements CSV','Хэмжилт CSV хадгалах'],cancel:['Cancel','Цуцлах'],done:['Done','Болсон'],
+ review:['Review for chart','Картанд оруулахын өмнө шалгах'],
+ reviewHint:['Review the numbers in the chart before saving.','Хадгалахын өмнө карт дахь хэмжилтийг шалгана уу.'],
+ unfinished:['Finish the last pair or undo point A.','Сүүлийн хосыг гүйцээх эсвэл А цэгийг буцаана уу.'],
+ needPair:['Measure a pair of points first.','Эхлээд хоёр цэгийн хоорондох зайг хэмжинэ үү.'],
  safety:['Training only · Axial gaps do not establish contact, pressure or appliance safety.','Зөвхөн сургалтад · Тэнхлэгийн зайгаар контакт, даралт, аюулгүй байдлыг дүгнэхгүй.'],
  local:['Local session · No automatic saving','Энэ төхөөрөмж дээр · Автоматаар хадгалахгүй'],
  practice:['Practice pair','Дасгалын хос'],test:['Test STL','Туршилтын STL'],case:['Hospital STL','Эмнэлгийн STL'],
@@ -93,9 +97,10 @@
    }
    $('row').max=g.height-1;$('row').value=row;
  }
- function put(a,b,source,kind,config,keep=false){
+ function put(a,b,source,kind,config,{keep=false,linkId=null}={}){
    const g=P.scan(a,b,config);
-   model={a,b,source,kind,g};syncPrefs();
+   // Reprojection of the same case can keep the link. No local file can inherit it.
+   model={a,b,source,kind,g,linkId};syncPrefs();
    if(!keep){picks=[];center();selectRow()}
    $('confirmed').checked=source==='practice';
    if(!b||mode==='opposing'&&!keep)mode='surface';
@@ -196,6 +201,22 @@
    }
    return result;
  }
+ function reviewBlock(stats){
+   if(picks.length%2)return 'unfinished';
+   if(model.b)return !paired()?'awaiting':!stats?.count?'noOverlap':null;
+   return picks.length?null:'needPair';
+ }
+ function review(){
+   if(busy||activeDrag||$('info').open||model?.source!=='case'||!model.linkId)return;
+   const g=grid(),limit=band(),stats=paired()?P.stats(g,limit):null;
+   if(reviewBlock(stats))return;
+   // A review request carries only current derived measurements. Patient,
+   // chart, case and file identity stay in the authenticated parent.
+   const report={kind:'arch',axis:g.direction,tiltX:g.tiltX,tiltY:g.tiltY,step:g.step,
+     distances:pairs().map(p=>p.length),
+     gap:stats?{band:limit,within:stats.near,negative:stats.negative}:null};
+   parent.postMessage({type:'oyudent-study-review',linkId:model.linkId,report},location.origin);
+ }
  function readings(){
    const g=grid(),list=pairs(),last=list.at(-1);
    $('remove').disabled=!picks.length;$('calipers').replaceChildren();
@@ -208,6 +229,10 @@
    $('coverage').textContent='';$('warning').textContent='';
    if(model.b&&!paired())$('warning').textContent=t('awaiting');
    const stats=paired()?P.stats(g,band()):null;
+   $('chart').hidden=!model.linkId;
+   const blocked=reviewBlock(stats);
+   $('review').disabled=!model.linkId||!!blocked;
+   $('reviewHint').textContent=t(blocked||'reviewHint');
    if(stats&&!stats.count)$('warning').textContent=t('noOverlap');
    if(stats?.count&&stats.negative>stats.area/2)$('warning').textContent=t('inverted');
    const skipped=model.a.skipped+(model.b?.skipped||0);
@@ -260,27 +285,28 @@ async function task(fn){
   task(async token=>{
     const mesh=P.parse(await file.arrayBuffer());
     if(token!==job)return;
-    if(second)put(model.a,mesh,model.source,model.kind,prefs(),true);
+    if(second)put(model.a,mesh,'test',model.kind,prefs(),{keep:true});
     else put(mesh,null,'test','arch',defaults('+Z'));
   });
  };
- function handleCase(files){
+ function handleCase(files,id){
    // Accept one explicit transfer from the hospital parent. Never relay bytes.
    if(!acceptCase||busy||$('info').open||!Array.isArray(files)||!files.length)return;
    acceptCase=false;
    task(()=>{
     const get=kind=>files.find(f=>f?.kind===kind&&typeof f.name==='string'&&/\.stl$/i.test(f.name));
     const upper=get('upper'),lower=get('lower');
-    if(!upper&&!lower)throw Error('format');
+    if(!upper&&!lower||files.length!==Number(!!upper)+Number(!!lower))throw Error('format');
     const a=P.parse((upper||lower).bytes), b=upper&&lower?P.parse(lower.bytes):null;
-    put(a,b,'case',upper?'upper':'lower',defaults(upper?'-Z':'+Z'));
+    const linkId=typeof id==='string'&&/^[a-f0-9]{32}$/i.test(id)?id:null;
+    put(a,b,'case',upper?'upper':'lower',defaults(upper?'-Z':'+Z'),{linkId});
    });
  }
  async function project(reset=false){
    if(busy){syncPrefs();return}
    const config=reset?defaults(model.kind==='upper'?'-Z':'+Z'):prefs();
    if(picks.length&&!await ask('change','lose')){syncPrefs();return}
-   task(()=>put(model.a,model.b,model.source,model.kind,config));
+   task(()=>put(model.a,model.b,model.source,model.kind,config,{linkId:model.linkId}));
  }
  function save(){
   if(busy||$('export').disabled)return;
@@ -351,6 +377,7 @@ async function task(fn){
  for(const id of ['axis','tiltX','tiltY','res'])$(id).onchange=()=>project();
  $('reset').onclick=()=>project(true);$('threshold').onchange=render;
  $('export').onclick=save;
+ $('review').onclick=review;
  async function close(){
    if($('info').open||parent===window)return;
    if((model?.source!=='practice'||picks.length)&&!await ask('leave','clear'))return;
@@ -359,9 +386,9 @@ async function task(fn){
  }
  const observer=new ResizeObserver(draw);
  window.addEventListener('message',e=>{
-   if(parent===window||e.source!==parent||e.origin!==location.origin)return;
+   if(parent===window||e.source!==parent||e.origin==='null'||e.origin!==location.origin)return;
    if(e.data?.type==='oyudent-request-close-precision')close();
-   if(e.data?.type==='oyudent-precision-case')handleCase(e.data.files);
+   if(e.data?.type==='oyudent-precision-case')handleCase(e.data.files,e.data.linkId);
  });
  for(const type of ['dragover','drop'])window.addEventListener(type,e=>e.preventDefault());
  window.addEventListener('pointerdown',()=>{acceptCase=false},{once:true});
@@ -371,5 +398,5 @@ async function task(fn){
  });
  $('close').onclick=close;$('close').hidden=parent===window;
  translate();demo();observer.observe(view);observer.observe(profile);
- if(parent!==window)parent.postMessage({type:'oyudent-precision-ready'},location.origin);
+ if(parent!==window&&location.origin!=='null')parent.postMessage({type:'oyudent-precision-ready'},location.origin);
 })();

@@ -38,25 +38,29 @@ async function get(ctx,f){
 }
 async function attach(ctx,file,kind,name,done){
  const {T,patient:p}=ctx;
+ if(!ctx.active())throw Error('Chart changed. Reopen the case.');
  name=name.trim();
  if(!name||name.length>80||!file?.name?.includes('.')||!types[kind]?.includes(ext(file))||file.size<1||file.size>limit)throw Error(T('Check case name, file type and size (128 MB limit).','Кейс нэр, файлын төрөл, хэмжээг (128 МБ) шалгана уу.'));
  const rows=ctx.rows('files'),group=rows.filter(f=>f.patient===p.id&&f.case===name);
  if(group.reduce((a,b)=>a+b.size,file.size)>2*limit)throw Error('Maximum case size is 256 MB.');
  if(group.some(f=>f.kind===kind&&(['upper','lower'].includes(kind)||kind==='cbct'&&(ext(f)==='zip'||ext(file)==='zip'))))throw Error(T('Scan already present. Use a new case name.','Скан бүртгэсэн байна. Шинэ кейс нээнэ үү.'));
  const data=new Uint8Array(await file.arrayBuffer());
+ if(!ctx.active())throw Error('Chart changed. Reopen the case.');
  let key;
  if(ctx.remote)key=(await ctx.api('blob','POST',data)).key;
  else {key=Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join('');await local('put',key,data)}
  try{
+  if(!ctx.active())throw Error('Chart changed. Reopen the case.');
   await ctx.commit('files',[{id:M.next(rows),patient:p.id,author:ctx.actor,case:name,name:file.name,kind,blob:key,date:new Date().toISOString(),size:file.size}]);
  }catch(e){
   if(ctx.remote)await ctx.api('blob/'+key,'DELETE').catch(()=>{});
   else await local('delete',key).catch(()=>{});
   throw e;
  }
- done(name);
+ if(ctx.active())done(name);
 }
 function preview(ctx,file,accept){
+ if(!ctx.active())return;
  const {T,E}=ctx,url=URL.createObjectURL(file);
  const dlg=ctx.modal(ctx.patient.name+' · '+M.chart(ctx.patient.id),'<img class="photo" alt="Photo" src="'+url+'"><p>'+E(file.name)+'</p>',accept?T('Confirm & attach','Шалгаж хадгалах'):null,accept);
  dlg.addEventListener('close',()=>URL.revokeObjectURL(url),{once:true});
@@ -70,13 +74,13 @@ async function phone(ctx,name,done){
  d.addEventListener('close',cancel);
  try{
   info=await api('phone/start','POST');
-  if(!d.open)return cancel();
+  if(!d.open||!ctx.active())return cancel();
   slot.innerHTML='<p>'+T('Connect to the clinic Wi-Fi. Verify the server certificate. Open the address, then enter the separate code.','Эмнэлгийн Wi-Fi-д холбогдож гэрчилгээг шалгана уу. Хаягийг нээгээд код оруулна уу.')+'</p><div id="qr"></div><strong>'+E(info.url)+'</strong><h1>'+E(info.code)+'</h1><small>'+info.expires+' '+T('seconds · one photo','секунд · нэг зураг')+'</small>';
   if(window.oyudentQR)window.oyudentQR(info.url,d.querySelector('#qr'));
   async function check(){
    try{
-    if(!d.isConnected||!d.open)return cancel();
-    const r=await api('phone/'+info.code);if(!d.open)return;
+    if(!d.isConnected||!d.open||!ctx.active())return cancel();
+    const r=await api('phone/'+info.code);if(!d.open||!ctx.active())return;
     if(r.status==='waiting'){timer=setTimeout(check,1500);return}
     const file=new File([Uint8Array.from(atob(r.image),x=>x.charCodeAt(0))],'phone-'+Date.now()+'.jpg',{type:'image/jpeg'});
     received=true;d.close();preview(ctx,file,()=>attach(ctx,file,'photo',name,done));
@@ -88,7 +92,7 @@ async function phone(ctx,name,done){
 function selectFiles(id,files,photo){
  if(['rim','smile'].includes(id))return files.filter(f=>f.kind==='photo'&&f.id===photo);
  if(id==='ortho')return files.filter(f=>f.kind==='cbct'||['upper','lower'].includes(f.kind)&&ext(f)==='stl');
- if(['gap','arch'].includes(id))return files.filter(f=>['upper','lower'].includes(f.kind)&&ext(f)==='stl');
+ if(['gap','arch'].includes(id))return files.filter(f=>['upper','lower'].includes(f.kind)&&ext(f)==='stl').sort((a,b)=>Number(a.kind==='lower')-Number(b.kind==='lower'));
  if(id==='splint')return files.filter(f=>['upper','lower'].includes(f.kind));
  return [];
 }
@@ -100,6 +104,8 @@ async function open(ctx,id,group,name){
  if(linked&&!files.length)throw Error(id==='jaw'?T('Open Jaw Studio from Dental studios and import your scan there.','Студи хэсэгт Эрүүний хөдөлгөөн нээнэ үү.'):isRim?T('Choose a photo first.','Эхлээд зураг сонгоно уу.'):T('Attach a compatible scan in this case first.','Тохирох скан нэмж оруулна уу.'));
  if(isRim&&files[0]?.size>16777216)throw Error('Use an image under 16 MB.');
  if(linked&&id==='gap'&&files.length!==2)throw Error('Select a case containing both STL arches.');
+ const view=isArch?'arch':id==='smile'?'smile':document.getElementById('rimView')?.value||'front';
+ const review=linked&&(isRim||isArch)?window.OyudentStudies.channel(ctx,files,name,view):null;
  const source=isRim?'jaw/rim.html'+(id==='smile'?(mn?'#smile-mn':'#smile'):mn?'#mn':''):
  isArch?'jaw/precision.html'+(id==='gap'?(mn?'#splint-mn':'#splint'):mn?'#mn':''):
  id==='jaw'?'jaw/index.html':'assets/assets/studios/'+id+'.html'+(linked?'#case':'');
@@ -121,13 +127,18 @@ async function open(ctx,id,group,name){
   if(!dlg.isConnected||!dlg.open)return;
   function send(){
    if(!linked||sent||!dlg.open)return;sent=true;
-   const msg=isRim?{type:'oyudent-rim-photo',name:files[0].name,mime:mime(files[0]),bytes:payload[0].bytes.buffer}:isArch?{type:'oyudent-precision-case',files:payload.map(x=>({...x,bytes:x.bytes.buffer}))}:{type:'oyudent-case',files:payload};
+   const msg=isRim?{type:'oyudent-rim-photo',view,linkId:review.linkId,name:files[0].name,mime:mime(files[0]),bytes:payload[0].bytes.buffer}:isArch?{type:'oyudent-precision-case',linkId:review.linkId,files:payload.map(x=>({...x,bytes:x.bytes.buffer}))}:{type:'oyudent-case',files:payload};
    frame.contentWindow.postMessage(msg,location.origin,payload.map(p=>p.bytes.buffer));
   }
   function receive(e){
-   if(e.origin!==location.origin||e.source!==frame.contentWindow||!kind)return;
+   if(e.origin==='null'||e.origin!==location.origin||e.source!==frame.contentWindow||!kind||!dlg.open||!dlg.isConnected)return;
+   if(e.data?.type==='oyudent-study-review'&&ready&&sent&&review){
+    if(document.querySelector('dialog.hmodal[open]'))return;
+    review.receive(e.data);
+    return;
+   }
    if(e.data?.type==='oyudent-'+kind+'-ready'){ready=true;send()}
-   if(e.data?.type==='oyudent-close-'+kind)dlg.close();
+   if(e.data?.type==='oyudent-close-'+kind&&!document.querySelector('dialog.hmodal[open]'))dlg.close();
   }
   window.addEventListener('message',receive);
   const cleanup=()=>{window.removeEventListener('message',receive);observer.disconnect();dlg.remove()};

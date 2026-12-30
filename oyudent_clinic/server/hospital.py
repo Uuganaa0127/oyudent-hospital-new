@@ -6,6 +6,7 @@ import hmac
 from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -43,6 +44,7 @@ PATIENT_PRIVATE = dict(birthDate=None, gender='', address='', emergency='', alle
 DOCTOR_FIELDS = dict(specialty='', room='', phone='', email='')
 VISIT_FIELDS = dict(startedAt=None, endedAt=None, checkedInAt=None, examined=[])
 LOCKED = ('tailan', 'annualResources', 'payments', 'invoices', 'entries', 'usage', 'history', 'files', 'reminders')
+STUDY_CATEGORY = 'Studio measurement'
 
 class Problem(Exception):
     def __init__(self, message, status=400):
@@ -702,6 +704,10 @@ def merge_rows(db,branch,who,key,old,before,after,doctor_id):
                 check(without(row,'quantity')==without(previous,'quantity'),
                       'Use stock movements to change the balance.',403)
         else:
+            if key=='history':
+                check('study' not in row and
+                      text(row.get('category')).strip().casefold()!=STUDY_CATEGORY.casefold(),
+                      'Use the studio review to save a measurement.',403)
             if key in ('tailan','annualResources','usage','payments','invoices','reminders'):row['actor']=user
             if key in ('tailan','annualResources'):
                 check(ident == len(full) + 1, 'Refresh the report before saving.')
@@ -750,6 +756,115 @@ def save(db,branch,who,body,doctor_id):
                (json.dumps({k:updated.get(k,[]) for k in SHARED}),))
     audit(db,user,branch,'Saved '+', '.join(changed))
     return {'revision':rev+1}
+
+def study_fields(value, keys):
+    check(isinstance(value, dict) and set(value) == set(keys.split()),
+          'Check the studio report fields.')
+
+def measured(value, lower, upper):
+    # bool is an int subclass. JSON decoders may also accept NaN and infinities.
+    check(type(value) in (int, float) and lower <= value <= upper and math.isfinite(value),
+          'Check the studio measurement range.')
+    return value
+
+def study_summary(report, files):
+    """Return plain text for older Flutter clients. Keep full precision in study.report."""
+    check(isinstance(report, dict))
+    kind = report.get('kind')
+    if kind in ('rim', 'smile'):
+        study_fields(report, 'kind view site angle first sensitivity radius')
+        check(len(files) == 1 and files[0]['kind'] == 'photo', 'Choose one chart photo.')
+        view, site = report['view'], report['site']
+        check(view in (('smile',) if kind == 'smile' else ('front', 'left', 'right')))
+        profile = view in ('left', 'right')
+        check(site in (('superior', 'middle', 'inferior') if profile else ('',)))
+        check(number(report['radius']) in (1, 2, 4, 8))
+        angle = measured(report['angle'], -90, 90)
+        target = 'Lip corners' if kind == 'smile' else 'Fox'
+        reference = f'ala–tragus ({site})' if profile else 'interpupillary'
+        lines = [f'{view.capitalize()} · {target} vs {reference} {angle:+.2f}° (clockwise +)']
+        if report['first'] is not None:
+            first = measured(report['first'], -90, 90)
+            # Undirected lines coincide after a half-turn.
+            delta = abs((angle - first + 90) % 180 - 90)
+            lines.append(f'First {first:+.2f}°, repeat difference {delta:.2f}°')
+        if report['sensitivity'] is not None:
+            bound = measured(report['sensitivity'], 0, 90)
+            lines.append(f"Sensitivity bound {bound:.2f}° at {report['radius']} px")
+        else:
+            lines.append(f"No usable sensitivity bound at {report['radius']} px")
+    else:
+        study_fields(report, 'kind axis tiltX tiltY step distances gap')
+        check(kind == 'arch' and report['axis'] in ('+X', '-X', '+Y', '-Y', '+Z', '-Z'))
+        pair = len(files) == 2
+        jaws = [f['kind'] for f in files]
+        check(jaws in (['upper'], ['lower'], ['upper', 'lower']) and
+              all(f['name'].lower().endswith('.stl') for f in files),
+              'Choose the original upper or lower STL, or an upper and lower pair in that order.')
+        u = measured(report['tiltX'], -30, 30)
+        v = measured(report['tiltY'], -30, 30)
+        step = measured(report['step'], 0, 10)
+        check(step > 1e-8)
+        distances = report['distances']
+        check(isinstance(distances, list) and (0 if pair else 1) <= len(distances) <= 8)
+        lines = [f"Arch {'/'.join(jaws)} · axis {report['axis']}, U {u:+g}°, V {v:+g}°, grid {step:.5g} mm"]
+        if distances:
+            check(all(measured(d, 0, 4000) > 0 for d in distances))
+            lines.append('3D chords ' + ', '.join(f'{d:.5g}' for d in distances) + ' mm')
+        gap = report['gap']
+        if pair:
+            study_fields(gap, 'band within negative')
+            band = measured(gap['band'], 0.05, 1)
+            check(band in (0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 1))
+            within = measured(gap['within'], 0, 4_000_000)
+            negative = measured(gap['negative'], 0, 4_000_000)
+            check(within + negative <= 4_000_000)
+            lines.append(f'Projected area within 0–{band:g} mm = {within:.5g} mm², negative = {negative:.5g} mm²')
+        else:
+            check(gap is None, 'A gap review requires both scans.')
+    return '. '.join(lines) + '. Evaluation only.'
+
+def append_study(db, branch, who, body):
+    """POST runs under BEGIN IMMEDIATE. Never write back a client chart snapshot."""
+    study_fields(body, 'patient case files requestId report comment')
+    patient = number(body['patient'])
+    case = text(body['case'])
+    comment = text(body['comment'], optional=True)
+    markup = r'<[^>]*>|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff]'
+    check(len(case) <= 80 and len(comment) <= 600 and
+          not re.search(markup, case) and not re.search(markup, comment),
+          'Use plain text and a comment of at most 600 characters.')
+    request_id = text(body['requestId'])
+    check(re.fullmatch('[a-f0-9]{32}', request_id), 'Missing studio review identifier.')
+    ids = body['files']
+    check(isinstance(ids, list) and 1 <= len(ids) <= 2)
+    check(len({number(i) for i in ids}) == len(ids), 'Choose distinct source files.')
+    rev, shared = db.execute('SELECT rev, shared FROM settings WHERE id=1').fetchone()
+    data = json.loads(shared)
+    files = keyed(data.get('files', []))
+    check(patient in keyed(data['patients']) and
+          all(i in files and files[i]['patient'] == patient and files[i]['case'] == case for i in ids),
+          'Reopen the selected patient and case to check the source files.')
+    summary = study_summary(body['report'], [files[i] for i in ids])
+    study = without(body, 'patient', 'case')
+    author = who['user']
+    history = data.setdefault('history', [])
+    for row in history:
+        prior = row.get('study')
+        if isinstance(prior, dict) and prior.get('requestId') == request_id:
+            check(row['author'] == author and row.get('branchId') == branch and
+                  row['patient'] == patient and row.get('case') == case and prior == study,
+                  'This review identifier was already used. Reopen the study.', 409)
+            return dict(id=row['id'], revision=rev, duplicate=True)
+    ident = number(max((row['id'] for row in history), default=0) + 1)
+    now = datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
+    if comment.strip():
+        summary += '\n' + comment
+    history.append(dict(id=ident, patient=patient, case=case, author=author, branchId=branch,
+                        date=now, createdAt=now, category=STUDY_CATEGORY, text=summary, study=study))
+    db.execute('UPDATE settings SET shared=?, rev=rev+1 WHERE id=1', (json.dumps(data),))
+    audit(db, author, branch, 'Saved studio measurement')
+    return dict(id=ident, revision=rev+1, duplicate=False)
 
 BRIEFING_SLOT = BoundedSemaphore(1)
 
@@ -886,6 +1001,9 @@ def dispatch(db,method,path,headers,body,phone=None):
           branches=[dict(r) for r in db.execute('SELECT id,name FROM branches WHERE id=? OR ? ORDER BY id',(branch,admin))],
           events=[dict(r) for r in db.execute('SELECT date,user,action FROM events WHERE branch=? ORDER BY id DESC LIMIT 40',(branch,))] if admin else [])
     check(role!='doctor' or doctor_id,'Approve your doctor invitation first.',403)
+    if route=='POST study':
+        check(admin or role=='doctor','Only clinical staff can sign a studio review.',403)
+        return append_study(db,branch,who,body)
     if route in ('GET briefing','GET briefing/mn'):
         return briefing(db, branch, who, doctor_id, digest, path.endswith('/mn'))
     if path.startswith('phone/'):

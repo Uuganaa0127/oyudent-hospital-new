@@ -26,7 +26,11 @@ function setup(hash){
   }
   for(const [,id]of html.matchAll(/\bid="([^"]+)"/g))nodes[id]=new Node();
   const document={documentElement:{},createElement:()=>new Node(),getElementById:id=>nodes[id],querySelector:()=>new Node(),querySelectorAll:()=>[]};
-  const parent={postMessage:m=>calls.push(m.type)};
+  const reviews=[];
+  const parent={postMessage:(m,target)=>{
+    calls.push(m.type);
+    if(m.type==='oyudent-study-review')reviews.push({message:JSON.parse(JSON.stringify(m)),target});
+  }};
   let job;
   const env={document,parent,devicePixelRatio:1,location:{hash,origin,search:''},URLSearchParams,Blob,ArrayBuffer,URL,
     setTimeout,clearTimeout,Image:class {async decode(){this.naturalWidth=1000;this.naturalHeight=760}},
@@ -36,12 +40,12 @@ function setup(hash){
   env.window=env;
   vm.createContext(env);
   for(const file of ['rim-geometry.js','rim.js'])vm.runInContext(read(file).toString(),env,{filename:file});
-  const send=async(overrides={},mime='image/png')=>{
+  const send=async(overrides={},mime='image/png',fields={})=>{
     const bytes=await new Blob([read('rim-front.png')]).arrayBuffer();
-    for(const cb of listeners)cb({source:parent,origin,data:{type:'oyudent-rim-photo',bytes,mime},...overrides});
+    for(const cb of listeners)cb({source:parent,origin,data:{type:'oyudent-rim-photo',bytes,mime,...fields},...overrides});
     await tick();
   };
-  return {nodes,calls,send,job:()=>job};
+  return {nodes,calls,reviews,send,job:()=>job};
 }
 test('only the embedding origin can offer a photo and the first valid request needs confirmation',async()=>{
   const {nodes,calls,send}=setup('#smile-mn');
@@ -124,4 +128,133 @@ test('smile silhouettes are temporary, follow accepted lip marks and leave measu
   nodes.undo.click();
   assert.equal(nodes.angle.textContent,'—');
   assert.ok(nodes.previewSmile.disabled);
+});
+
+const linkId='0123456789abcdef'.repeat(2);
+async function linked(view,hash=view==='smile'?'#smile':''){
+  const h=setup(hash);
+  await h.send({},'image/png',{view,linkId});
+  assert.ok(h.nodes.modal.open);
+  assert.ok(h.nodes.chartReview.hidden);
+  h.nodes.ok.click();await tick();
+  assert.ok(!h.nodes.chartReview.hidden);
+  assert.ok(h.nodes.chartReview.disabled);
+  return h;
+}
+function mark(nodes,points=[[200,250],[600,250],[100,450],[700,420]]){
+  for(const [clientX,clientY] of points){
+    const e={clientX,clientY,isPrimary:true,pointerId:1,button:0};
+    nodes.canvas.onpointerdown(e);
+    nodes.canvas.onpointerup({...e,type:'pointerup'});
+  }
+}
+test('linked front review sends just the signed measurements and selected radius to the actual host',async()=>{
+  const {nodes,reviews}=await linked('front');
+  assert.equal(nodes.source.textContent,'Chart photo');
+  mark(nodes);
+  assert.equal(nodes.chartReview.disabled,false);
+  assert.equal(reviews.length,0);
+  nodes.radius.value='4';nodes.radius.onchange();nodes.chartReview.click();
+  assert.equal(reviews.length,1);
+  const {target,message}=reviews[0],{report}=message;
+  assert.equal(target,'http://127.0.0.1');
+  assert.deepEqual(message,{type:'oyudent-study-review',linkId,report:{
+    kind:'rim',view:'front',site:'',angle:report.angle,first:null,radius:4,sensitivity:report.sensitivity
+  }});
+  assert.ok(Math.abs(report.angle-Math.atan(-30/600)*180/Math.PI)<1e-8);
+  const limit=(Math.asin(8/400)+Math.asin(8/Math.hypot(600,30)))*180/Math.PI;
+  assert.ok(Math.abs(report.sensitivity-limit)<1e-8);
+  nodes.repeat.click();nodes.chartReview.onclick();assert.equal(reviews.length,1);
+  mark(nodes,[[200,250],[600,250],[100,450]]);nodes.chartReview.onclick();assert.equal(reviews.length,1);
+  mark(nodes,[[700,450]]);nodes.chartReview.click();
+  assert.equal(reviews[1].message.report.first,report.angle);
+  assert.equal(reviews[1].message.report.angle,0);
+  nodes.undo.click();nodes.chartReview.onclick();assert.equal(reviews.length,2);
+});
+test('profile handoff asks for correct side, requires a tragus site, and never reports another tab',async()=>{
+  for(const [view,index,label]of [['left',1,'Left profile'],['right',2,'Right profile']]){
+    const {nodes,reviews}=await linked(view);
+    assert.ok(nodes.modalTitle.textContent.endsWith(label));
+    assert.equal(nodes.tabs.children[index]['aria-pressed'],'true');
+    assert.ok(!nodes.tragus.hidden);
+    mark(nodes,[[200,250],[600,250]]);nodes.chartReview.onclick();
+    assert.equal(reviews.length,0);
+    nodes.site.onchange({target:{value:'superior'}});
+    mark(nodes,[[600,250],[100,450],[700,420]]);
+    nodes.chartReview.click();
+    assert.equal(reviews[0].message.report.site,'superior');
+    assert.equal(reviews[0].message.report.view,view);
+    nodes.tabs.children[0].click();
+    assert.equal(nodes.chartReview.hidden,true);
+    nodes.chartReview.onclick();assert.equal(reviews.length,1);
+    nodes.tabs.children[index].click();
+    nodes.site.onchange({target:{value:'middle'}});
+    assert.equal(nodes.chartReview.disabled,true);
+    nodes.chartReview.onclick();assert.equal(reviews.length,1);
+  }
+});
+test('linked smile sends only accepted marks and never a pending suggestion or overlay',async()=>{
+  const {nodes,reviews,job}=await linked('smile','#smile-mn');
+  assert.equal(nodes.source.textContent,'Картын зураг');
+  mark(nodes);
+  nodes.detect.click();await tick();
+  nodes.chartReview.onclick();assert.equal(reviews.length,0);
+  const points=new Array(478);
+  points[468]={x:.3,y:.3};points[473]={x:.7,y:.3};
+  points[61]={x:.4,y:.65};points[291]={x:.6,y:.65};
+  job().onmessage({data:{points}});
+  nodes.chartReview.onclick();assert.equal(reviews.length,0);
+  nodes.accept.click();nodes.previewSmile.click();
+  nodes.chartReview.onclick();assert.equal(reviews.length,0);
+  nodes.shapeDone.click();nodes.chartReview.click();
+  assert.equal(reviews[0].message.report.kind,'smile');
+  assert.equal(reviews[0].message.report.view,'smile');
+  assert.equal(reviews[0].message.report.angle,0);
+});
+test('a local replacement cannot inherit a chart link even after undo, a new upload or reset to practice',async()=>{
+  const {nodes,reviews,send}=await linked('front');
+  mark(nodes);
+  const file=new Blob([read('rim-front.png')],{type:'image/png'});
+  nodes.file.onchange({target:{files:[file]}});
+  nodes.chartReview.onclick();assert.equal(reviews.length,0);
+  await tick();assert.ok(nodes.modal.open);
+  nodes.ok.click();await tick();
+  assert.equal(nodes.chartReview.hidden,true);
+  mark(nodes);
+  assert.equal(nodes.angle.textContent,'2.9°');
+  nodes.undo.click();nodes.redo.click();
+  nodes.chartReview.onclick();assert.equal(reviews.length,0);
+  await send({},'image/png',{view:'front',linkId});
+  assert.ok(!nodes.modal.open);
+  nodes.new.click();nodes.ok.click();await tick();
+  assert.equal(nodes.source.textContent,'Practice diagram');
+  nodes.chartReview.onclick();assert.equal(reviews.length,0);
+});
+test('reject mismatched views and malformed links, while keeping legacy image imports read-only',async()=>{
+  const {nodes,reviews,send}=setup('');
+  for(const fields of [{linkId},{view:'front'},{view:'left',linkId:'private'},{view:'front',linkId:[linkId]},
+                        {view:'smile',linkId},{view:'unknown',linkId}]){
+    await send({},'image/png',fields);assert.ok(!nodes.modal.open);
+  }
+  await send();nodes.ok.click();await tick();mark(nodes);
+  assert.equal(nodes.source.textContent,'Local photo');
+  assert.ok(nodes.chartReview.hidden);
+  nodes.chartReview.onclick();assert.equal(reviews.length,0);
+});
+test('declining a chart photo cannot make a practice image reportable',async()=>{
+  const {nodes,reviews,send}=setup('');
+  await send({},'image/png',{view:'left',linkId});
+  nodes.cancel.click();await tick();
+  assert.ok(nodes.chartReview.hidden);
+  nodes.chartReview.onclick();assert.equal(reviews.length,0);
+  assert.equal(nodes.source.textContent,'Practice diagram');
+});
+test('a saturated point movement range is sent as unavailable',async()=>{
+  const {nodes,reviews}=await linked('front');
+  mark(nodes,[[200,250],[215,250],[100,450],[700,420]]);
+  nodes.radius.value='8';nodes.radius.onchange();
+  assert.equal(nodes.range.textContent,'Marks too close for this pixel radius');
+  nodes.chartReview.click();
+  assert.equal(reviews[0].message.report.sensitivity,null);
+  assert.equal(reviews[0].message.report.radius,8);
 });

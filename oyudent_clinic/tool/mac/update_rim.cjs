@@ -13,7 +13,7 @@ const web = P.resources + "web/";
 const versionKey = web + "version.json";
 const mapKey = P.resources + "routes.plist";
 const oldVersion = {app_name:"oyudent_clinic",version:"0.3.0",build_number:"5",package_name:"oyudent_clinic"};
-const release = {...oldVersion,version:"1.0.0",build_number:"8"};
+const release = {...oldVersion,version:"1.0.1",build_number:"9"};
 
 // Enumerate only the pinned archive. The original strict reader also checks
 // ZIP permissions, names, CRCs, lengths and local/central record agreement.
@@ -82,7 +82,7 @@ function applyOverlay(files, folder) {
       if (key === versionKey) {
         const requested = JSON.parse(data);
         check(Object.keys(requested).length===4 && Object.keys(release).every(k=>requested[k]===release[k]),
-          "The overlay version must match 1.0.0+8.");
+          "The overlay version must match 1.0.1+9.");
         continue;
       }
       if (files.get(key)?.equals(data)) continue;

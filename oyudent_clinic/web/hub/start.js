@@ -34,7 +34,7 @@ if(skip||sessionStorage.getItem('oyudent.classic')==='yes'){
 for(const name of ['style','ops']){
  const link=document.createElement('link');link.rel='stylesheet';link.href='hub/'+name+'.css';document.head.append(link);
 }
-const names=['qr','ops','model','studios','app'];
+const names=['qr','ops','model','studies','studios','app'];
 function next(){if(names.length)script('hub/'+names.shift()+'.js',next)}
 next();
 })();

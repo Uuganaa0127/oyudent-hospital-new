@@ -71,9 +71,25 @@ function link(endpoint){
   if(session){headers.Authorization='Bearer '+session.token;headers['X-Oyudent-Branch']=String(branch)}
   const raw=path==='blob';
   if(method==='POST')headers['Content-Type']=raw?'application/octet-stream':'application/json';
-  const res=await fetch(endpoint+'/api/'+path,{method,headers,body:method==='POST'?(raw?data:JSON.stringify(data||{})):undefined,cache:'no-store',redirect:'error',credentials:'omit'});
-  if(!res.ok){const error=await res.json().catch(()=>({}));throw Object.assign(Error(error.error||'Server error '+res.status),{status:res.status})}
-  return method==='GET'&&path.startsWith('blob/')?new Uint8Array(await res.arrayBuffer()):res.json();
+  // A failure to receive the response does not imply that a write failed.
+  // Stop waiting on a disconnected workstation, never replay generic saves.
+  const deadline=path.startsWith('blob')?120000:path.startsWith('briefing')?60000:20000;
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),deadline);
+  try{
+   const res=await fetch(endpoint+'/api/'+path,{method,headers,
+    body:method==='POST'?(raw?data:JSON.stringify(data||{})):undefined,
+    cache:'no-store',redirect:'error',credentials:'omit',signal:controller.signal});
+   if(!res.ok){
+    const error=await res.json().catch(()=>({}));
+    throw Object.assign(Error(error.error||'Server error '+res.status),{status:res.status});
+   }
+   if(method==='GET'&&path.startsWith('blob/'))return new Uint8Array(await res.arrayBuffer());
+   return await res.json();
+  }catch(e){
+   if(controller.signal.aborted)throw Error('The clinic server timed out. Check your connection.');
+   throw e;
+  }finally{clearTimeout(timer)}
  }
  return {api,login:async (setup,user,password)=>{
   session=await api(setup?'setup':'login','POST',{user,password,...(setup?{clinic:seed(false)}:{})});branch=session.branch;

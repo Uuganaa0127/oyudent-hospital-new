@@ -1,10 +1,12 @@
 # Oyudent Hospital
 
-## Hospital 1.0.0 evaluation build
+## Hospital 1.0.1 evaluation build
+
+In **Patients → Files & studios**, select a case photo or STL. Choose **Review for chart** in Rim, Smile or the arch viewer to sign a measurement and compare it with an earlier reading on the same source.
 
 Open **Patient 360** for the schedule, tooth chart, case files, care plans, billing and department views. **Dental studios** includes Rim alignment, Smile AI, Ortho, Auto Splint and arch measurements. **All Flutter apps** returns to the original Flutter workspace in the same window. Use fictional data only.
 
-Read the [1.0.0 guide](oyudent_clinic/HOSPITAL-1.md), [operations guide](oyudent_clinic/OPERATIONS.md) and [measurement research](oyudent_clinic/PRECISION.md). The integrated desktop release uses bundled web modules alongside Flutter. The native Flutter development build alone does not show Patient 360.
+Read the [1.0.1 guide](oyudent_clinic/HOSPITAL-1.md), [operations guide](oyudent_clinic/OPERATIONS.md) and [measurement research](oyudent_clinic/PRECISION.md). The integrated desktop release uses bundled web modules alongside Flutter. The native Flutter development build alone does not show Patient 360.
 
 ## Existing Flutter modules
 

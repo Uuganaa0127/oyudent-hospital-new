@@ -163,3 +163,35 @@ dialog::backdrop{background:#0b203b70;backdrop-filter:blur(3px)}
 #qr svg{stroke:none}
 body:has(dialog[open]){overflow:hidden}
 .rail button:focus-visible{outline-color:#78e2d2}
+/* Patient-linked measurement review */
+.photoChoice{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;align-items:end;gap:14px;margin-top:18px}
+.photoChoice label{display:grid;gap:5px;font-size:12px;color:var(--muted);font-weight:500;min-width:0}
+.photoChoice select{max-width:none;color:var(--ink);font-size:14px}
+.panel>.studyHelp{font-size:13px;padding-bottom:0}
+.studyRow{background:var(--card);display:grid;grid-template-columns:minmax(0,1fr) minmax(88px,auto) 24px;align-items:center;gap:14px;padding:16px 4px;border-top:1px solid var(--line);width:100%}
+.studies>.hrow{margin-bottom:14px}
+.studyRow:hover{background:var(--hover)}
+.studyRow b,.studyReading dd{font-size:17px;letter-spacing:-.025em;font-variant-numeric:tabular-nums;font-weight:600}
+.studyRow span:nth-child(2){text-align:right}
+.studyRow span:last-child{font-size:24px;text-align:center;color:var(--accent)}
+.hmodal.studyModal{width:min(580px,94vw);overscroll-behavior:contain}
+.studyModal form{grid-template-columns:minmax(0,1fr);gap:15px}
+.studySource,.studyPrior{padding:14px 16px;border-radius:12px;background:var(--bg);overflow-wrap:anywhere}
+.studySource small,.studyReading small{margin-top:3px}
+.studyPrior{background:var(--tint);color:var(--accent)}
+.studyPrior small{margin-bottom:5px;color:inherit}
+.studyReading h3{margin:0;font-weight:600;font-size:16px}
+.studyReading dl{margin:12px 0 0;display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.studyReading dl div{border:1px solid var(--line);padding:10px 14px;border-radius:12px}
+.studyReading dt{font-size:12px;color:var(--muted)}
+.studyReading dd{margin:4px 0 0;overflow-wrap:anywhere}
+.studyComment{white-space:pre-wrap;overflow-wrap:anywhere}
+.hmodal form label.studyCheck{display:flex;align-items:center;gap:10px;color:var(--ink);cursor:pointer}
+.hmodal form .studyCheck input{min-height:0;width:18px;height:18px;flex:none;accent-color:var(--accent);margin:0;cursor:pointer}
+.studyModal form>[type=submit]{min-height:44px}
+@media(max-width:650px){
+ .photoChoice{grid-template-columns:minmax(0,1fr);gap:10px}
+ .photoChoice .hbtn{justify-self:start}
+ .studyRow{gap:6px;grid-template-columns:minmax(0,1fr) 110px 14px}
+ .studyReading dl div{padding:9px}
+}

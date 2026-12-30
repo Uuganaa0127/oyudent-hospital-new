@@ -47,8 +47,8 @@ test("repackage and verify a local demo fixture on both architectures",t=>{
   const opts={base,overlay,out};
   const result=update(opts);
   assert.deepEqual(result.architectures.map(x=>x.arch),["x86_64","arm64"]);
-  assert.equal(result.version,"1.0.0");
-  assert.equal(result.build,"8");
+  assert.equal(result.version,"1.0.1");
+  assert.equal(result.build,"9");
   assert.deepEqual(result.additions,[index,asset]);
   assert.deepEqual(result.replacements,["jaw/style.css"]);
   assert.equal(update({...opts,verify:true}).sha256,result.sha256);
@@ -65,8 +65,8 @@ exe=r+'MacOS/OyudentHospital'
 info=updated.read(r+'Info.plist')
 seal=updated.read(r+'_CodeSignature/CodeResources')
 metadata=plistlib.loads(info)
-assert (metadata['CFBundleShortVersionString'],metadata['CFBundleVersion'])==('1.0.0','8')
-assert json.loads(updated.read(web+'version.json'))['version']=='1.0.0'
+assert (metadata['CFBundleShortVersionString'],metadata['CFBundleVersion'])==('1.0.1','9')
+assert json.loads(updated.read(web+'version.json'))['version']=='1.0.1'
 assert updated.getinfo(exe).external_attr>>16==0o100755
 assert updated.testzip() is None
 assert len(set(updated.namelist()))==len(updated.namelist())

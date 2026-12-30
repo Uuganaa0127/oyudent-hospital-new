@@ -1,12 +1,14 @@
-# Oyudent Hospital 1.0.0 · Windows x64
+# Oyudent Hospital 1.0.1 · Windows x64
 
-Use version 1.0.0 on the main PC and all workstations. Close the old test app and back up its profile before switching. Extract to a fresh directory. Existing test workspaces use the same storage location.
+Use version 1.0.1 on the main PC and all workstations. Close the old test app and back up its profile before switching. Extract to a fresh directory. Existing test workspaces use the same storage location.
 
 ## Patient 360
 
 Open **Oyudent-Hospital.exe**. Choose the demo, local clinic, main server or workstation. Start with Overview, Patients and Dental studios. In the patient chart, choose Files & studios to open a selected case. All Flutter apps opens the existing hospital modules in the same window. Finish edits before switching. Shared accounts must sign in again.
 
-Read the [1.0.0 guide](docs/HOSPITAL-1.md), [clinical measurement limits](docs/RIM-ALIGNMENT.md), [STL review](docs/PRECISION.md) and [operations instructions](docs/OPERATIONS.md). Use fictional data only. A resource refresh built from the 0.3.0 installer preserves that original executable and its title bar. The startup screen and Patient 360 show the workspace version.
+Update the main computer first. For a patient-linked photo or STL, choose **Review for chart** inside the studio and confirm the source before saving.
+
+Read the [1.0.1 guide](docs/HOSPITAL-1.md), [clinical measurement limits](docs/RIM-ALIGNMENT.md), [STL review](docs/PRECISION.md) and [operations instructions](docs/OPERATIONS.md). Use fictional data only. A resource refresh built from the 0.3.0 installer preserves that original executable and its title bar. The startup screen and Patient 360 show the workspace version.
 
 ## All Flutter apps
 

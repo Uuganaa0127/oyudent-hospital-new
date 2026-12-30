@@ -11,6 +11,14 @@ This local viewer supports engineering review with test STLs and a generated pra
 5. In **Axial gaps**, click a location or slide the row control. Check the cross section and coverage before reading area summaries. The vertical and horizontal scales differ. Repeat the measurement on a finer grid to check sampling sensitivity.
 6. Export CSV to preserve measurements and settings. It omits raw coordinates, meshes, filenames and patient identifiers. Treat geometric information as sensitive. The viewer retains the case only in memory and does not upload scans or change the source models.
 
+## Chart review
+
+In **Patients → Files & studios**, open an attached STL or registered pair in Arch measurements. Use **Review for chart** after completing a distance pair or confirming the two arches. A two-arch review requires an overlap region. After changing projection, check the views and confirm again. Replacing either model with a local file disconnects chart review.
+
+The review sends the readings to the parent window. **Sign and save** appends the measured chords, projection axis, tilts, pitch and any paired band and negative areas to the chart. The viewer never writes a chart by itself. See [the review guide](HOSPITAL-1.md#review-a-measurement-in-the-chart).
+
+A [study of virtual interocclusal registration](https://pubmed.ncbi.nlm.nih.gov/29961618/) reported that the registration location affected apparent contacts. For repeat comparisons we keep the original files and sampling settings fixed. Results on separately acquired registrations need independent review.
+
 ## Interpretation
 
 The reference projected bounding box defines a square-pitch grid. At each cell centre, barycentric interpolation evaluates triangles along the selected direction. From reference hits take the maximum axial coordinate and from opposing hits take the minimum. Their signed difference is the opposing coordinate minus the reference coordinate. No surface normals, guessed points or filled holes enter that calculation.

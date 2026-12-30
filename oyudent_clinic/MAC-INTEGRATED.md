@@ -2,7 +2,7 @@
 
 The universal app targets Apple silicon and Intel Macs running macOS 14 or later. It opens the packaged Flutter interface in a Cocoa window using WebKit. Use fictional cases while testing.
 
-The 1.0.0 Desktop Mac ZIP includes Pull-and-Run-Hospital.command and a Support folder. Extract it completely and run the command to prepare a pinned Desktop checkout and launch the packaged build. For offline use, extract Support/Hospital-1.0.0.zip directly. The [Patient 360 guide](HOSPITAL-1.md) explains the new start screen, phone workflow and links to the original Flutter tools.
+The 1.0.1 Desktop Mac ZIP includes Pull-and-Run-Hospital.command and a Support folder. Extract it completely and run the command to prepare a pinned Desktop checkout and launch the packaged build. For offline use, extract Support/Hospital-1.0.1.zip directly. The [Patient 360 guide](HOSPITAL-1.md) explains the new start screen, phone workflow and links to the original Flutter tools.
 
 With the standalone application ZIP, extract it and copy **Oyudent Hospital.app** into Applications. Open the app and choose a mode. Quit and reopen to change modes.
 
@@ -45,12 +45,12 @@ The package check validates both architecture slices, embedded resources and arc
 
 These checks do not exercise macOS Cocoa, WebKit or a physical clinic network. On the target Mac verify the app using `codesign --verify --deep --strict --verbose=2 "/Applications/Oyudent Hospital.app"`, then test all three modes, file import, photo access, CSV export and both 3D studios.
 
-## Reproduce the 1.0.0 desktop refresh
+## Reproduce the 1.0.1 desktop refresh
 
 The shortcut below takes the verified 0.3.0 universal app archive. It preserves the native Cocoa code and compiled Flutter assets, installs the new web modules, API and guides, and regenerates the resource seal and ad hoc signatures. Use a new output path.
 
 ```sh
-node tool/mac/desktop_release.cjs --base /path/to/Oyudent-Hospital-0.3.0-macOS-universal.zip --out Hospital-1.0.0.zip
-node tool/mac/desktop_release.cjs --base /path/to/Oyudent-Hospital-0.3.0-macOS-universal.zip --out Hospital-1.0.0.zip --verify
-python3 tool/mac/check_bundle.py Hospital-1.0.0.zip --pairing
+node tool/mac/desktop_release.cjs --base /path/to/Oyudent-Hospital-0.3.0-macOS-universal.zip --out Hospital-1.0.1.zip
+node tool/mac/desktop_release.cjs --base /path/to/Oyudent-Hospital-0.3.0-macOS-universal.zip --out Hospital-1.0.1.zip --verify
+python3 tool/mac/check_bundle.py Hospital-1.0.1.zip --pairing
 ```

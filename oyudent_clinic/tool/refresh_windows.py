@@ -1,6 +1,6 @@
 """Resource refresh for the trusted 0.3.0 Windows x64 package.
 
-python tool/refresh_windows.py /path/to/Oyudent-Hospital-0.3.0-Windows-x64.zip Hospital-1.0.0.zip
+python tool/refresh_windows.py /path/to/Oyudent-Hospital-0.3.0-Windows-x64.zip Hospital-1.0.1.zip
 The native executable and bundled Python runtime stay byte-for-byte unchanged.
 Run package_integrated.ps1 on Windows for a fresh native compilation.
 """
@@ -15,7 +15,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 SOURCE = Path(__file__).resolve().parents[1]
 EXPECTED = 'd0ffab56d3a016f2b3449408b61f4c6e48a84d0f87375017617bc7e7e3f4de1f'
 OLD = 'Oyudent-Hospital-0.3.0/'
-NEW = 'Oyudent-Hospital-1.0.0/'
+NEW = 'Oyudent-Hospital-1.0.1/'
 
 
 def package(base, output):
@@ -33,7 +33,7 @@ def package(base, output):
             if asset.is_file():
                 files['web/' + asset.relative_to(folder).as_posix()] = asset.read_bytes()
     version = json.loads(files['web/version.json'])
-    version.update(version='1.0.0', build_number='8')
+    version.update(version='1.0.1', build_number='9')
     files['web/version.json'] = json.dumps(version, separators=(',', ':')).encode()
     for name in list(files):
         if name.startswith('server/'):

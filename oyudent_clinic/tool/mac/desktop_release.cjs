@@ -6,7 +6,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {update}=require('./update_rim.cjs');
 const web=path.resolve(__dirname,'../../web');
 const files=[
- 'hub/app.js','hub/model.js','hub/start.js','hub/studios.js','hub/qr.js',
+ 'hub/app.js','hub/model.js','hub/start.js','hub/studies.js','hub/studios.js','hub/qr.js',
  'hub/style.css','hub/ops.js','hub/ops.css',
  'jaw/index.html','jaw/rim.html','jaw/rim.css','jaw/rim.js','jaw/rim-geometry.js',
  'jaw/rim-landmarks-worker.js','jaw/rim-launch.js','jaw/rim-profile.png','jaw/rim-front.png',

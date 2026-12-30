@@ -1,4 +1,4 @@
-# Hospital 1.0.0 evaluation guide
+# Hospital 1.0.1 evaluation guide
 
 Use only fictional records, generated scans and authorized test images. Local storage, database files, backups and exports are unencrypted. This build has no clinical validation or compliance certification. Do not use it for diagnosis, prescriptions, appliance production, real payroll or patient care.
 
@@ -21,9 +21,20 @@ Patient 360 is the first screen of the integrated desktop package and the Flutte
 4. For an aligned STL pair, open **Arch measurements** or **Splint clearance**. Confirm the units, coordinates and projection axis. Compare repeated landmarks and vary grid spacing. See [measurement methods and papers](PRECISION.md). The map describes projected distances for that alignment. It cannot establish actual physical contact.
 5. Open Ortho for supported CT and STL files, or Auto Splint for surface design. Use the studio's export control before closing. The embedded tools do not automatically add results to the patient record. Attach a reviewed report or write a signed note separately.
 
+## Review a measurement in the chart
+
+1. Sign in as an administrator or approved doctor. Open **Patients → Files & studios** and confirm the case. Use **Check photo** to verify the selected source. Choose **Front**, **Left profile** or **Right profile** for Rim. Smile always expects a frontal image.
+2. Complete the landmarks on the linked photo, or open a linked STL in **Arch measurements** or **Splint clearance**. Review pending suggestions, finish a repeat tracing or caliper pair, and confirm the coordinate frame for two arches. Practice images and files opened separately inside a studio cannot send readings to the chart.
+3. Choose **Review for chart**. Confirm the name, chart number, case, file IDs, units, measurements and reviewer. Add an optional plain-text note of up to 600 characters. Check the confirmation box and select **Sign and save**. The reviewer is the authenticated account. This is an append-only sign-off in the application, not a digital certificate.
+4. For a missing response, select **Retry same submission** in that review. The server uses the same request ID and returns the first receipt if it already saved the record. If you closed the studio, refresh and check **Signed measurements** first. A newly opened study starts a separate review.
+5. Reopen **Signed measurements** in the same case or **Details** in **Chart & notes**. The reading is stored in shared history with source identifiers, reviewer, branch, time and comment. Images, raw landmark coordinates, mesh bytes and Smile preview shapes are excluded. Append a correction as a separate signed note.
+6. Repeat comparisons require identical source files. Angular comparisons also match the view, tragus selection and pixel radius. Projected surface comparisons match the projection axis, tilts, grid pitch and band. Separate manual caliper pairs are never assumed to mark the same points. A small difference describes repeatability on that input. It cannot establish clinical accuracy.
+
+The studio can stay open while another user edits the clinic. Its dedicated save appends one reading to the current server state. Other chart edits still use the ordinary revision check. Demo mode uses device storage and identifies its reviewer as Local demo.
+
 ## One main PC and four workstations
 
-Set up the main computer and add individual staff accounts in **All Flutter apps**. Follow [the LAN guide](QUICKSTART.md) and [Mac setup](MAC-INTEGRATED.md). Use matching 1.0.0 server and client versions. The new server checks and local handover endpoint require the updated main computer. Select Join clinic with its trusted public pairing file. Keep the main PC running. The shared database holds one patient list, chart history and files across branches. Schedules and operational records belong to the branch.
+Set up the main computer and add individual staff accounts in **All Flutter apps**. Follow [the LAN guide](QUICKSTART.md) and [Mac setup](MAC-INTEGRATED.md). Use matching 1.0.1 server and client versions. The measurement endpoint requires an updated main computer. Install 1.0.1 on the server before signing on any workstation. Select Join clinic with its trusted public pairing file. Keep the main PC running. The shared database holds one patient list, chart history and files across branches. Schedules and operational records belong to the branch.
 
 The workspace checks revisions every ten seconds when visible and idle. A form or open studio defers automatic replacement. A conflict requires reviewing the latest data. Shared writes are never silently redirected into the local demo. The Patient 360 view signs out after fifteen minutes without interaction. Close the workspace when you leave a workstation.
 

@@ -56,7 +56,7 @@ test('station routing preserves original patient portal, invitation and Flutter 
  }
  for(const s of ['?portal=1','?invite=synthetic','?doctor-invitation=x'])assert.deepEqual(route(s),['flutter_bootstrap.js']);
  assert.deepEqual(route('?station=local',true),['flutter_bootstrap.js']);
- for(const s of ['','?station=main','?station=join','?chair=1'])assert.deepEqual(route(s),['hub/qr.js','hub/ops.js','hub/model.js','hub/studios.js','hub/app.js']);
+ for(const s of ['','?station=main','?station=join','?chair=1'])assert.deepEqual(route(s),['hub/qr.js','hub/ops.js','hub/model.js','hub/studies.js','hub/studios.js','hub/app.js']);
 });
 function ui(){
  // Run the shipped controllers against an event fixture, without a browser.
@@ -78,7 +78,7 @@ function ui(){
    localStorage:{getItem:k=>data.get(k)??null,setItem:(k,s)=>data.set(k,s)},navigator:{},setTimeout(){},clearTimeout(){},setInterval(){},oyudentConfirm:async()=>true};
  w.window=w;
  vm.createContext(w);
- for(const f of ['qr','ops','model','studios','app'])vm.runInContext(read(f),w,{filename:f+'.js'});
+ for(const f of ['qr','ops','model','studies','studios','app'])vm.runInContext(read(f),w,{filename:f+'.js'});
  const click=async(a,id='')=>nodes.desk.onclick({target:{closest:()=>({dataset:{do:a,id:String(id)},closest(){return null}})}});
  return {nodes,click,data,w,view:()=>nodes.workspace.innerHTML};
 }
@@ -95,7 +95,7 @@ test('demo dashboard, chart, files, billing, navigation, translation and treatme
  await click('nav','assistants');assert.match(view(),/HANDOVER|Shift handover/);
  await click('nav','studios');assert.match(view(),/Smile AI/);
  await click('language');assert.match(view(),/Нумын хэмжилт/);
- await click('nav','settings');assert.match(view(),/1\.0\.0/);assert.ok(nodes.sync);
+ await click('nav','settings');assert.match(view(),/1\.0\.1/);assert.ok(nodes.sync);
 });
 test('remote edits in the same demo cannot silently replace a stale chart, names are escaped',async()=>{
  const {data,view,click}=ui(),other=M.decode(data.get(M.key));other.patients[1].name='<img src=x onerror=malicious()>';

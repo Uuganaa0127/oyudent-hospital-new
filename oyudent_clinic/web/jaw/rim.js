@@ -21,7 +21,9 @@ const strings={
   smileGuide:['Parallel through lip midpoint','Уруулын дунд цэгээр зэрэгцээ шугам татах'],
   smileCW:['Lip line clockwise from pupil line','Уруулын шугам хүүхэн харааны шугамаас цагийн зүүний дагуу'],
   smileCCW:['Lip line counterclockwise from pupil line','Уруулын шугам хүүхэн харааны шугамаас цагийн зүүний эсрэг'],
-  linkedAsk:['Open the selected hospital photo for this view? This clears any current marks in this view and all practice images. Check that the same test case is selected. Nothing will be saved to the chart.','Сонгосон зургийг энэ харагдацад нээх үү? Энэ зураг дээрх цэг болон бүх дасгалын зураг арилна. Нэг туршилтын тохиолдол сонгосон эсэхийг шалгана уу. Картад хадгалахгүй.'],
+  linkedAsk:['Check the selected test case and view before opening this hospital photo. Opening it clears the marks in this view and all practice images. Measurements are never saved automatically.','Эмнэлгийн зургийг нээхийн өмнө туршилтын кейс болон харагдацыг шалгана уу. Энэ харагдацын цэг болон бүх дасгалын зураг арилна. Хэмжилт автоматаар хадгалагдахгүй.'],
+  chartReview:['Review for chart','Картанд оруулахын өмнө шалгах'],
+  linkedSource:['Chart photo','Картын зураг'],
   suggest:['Suggest eyes','Нүдний цэг санал болгох'],suggestSmile:['Suggest eyes & lips','Нүд, уруулын цэг'],
   fitEdge:['Fit Fox edge','Фокс ирмэг тааруулах'],
   assist:['Check landmarks','Цэгүүдийг нягтлах'],
@@ -82,7 +84,7 @@ const strings={
   exportAsk:['Save the annotated photo?','Тэмдэглэгээтэй зураг хадгалах уу?'],
   exportText:['The unencrypted PNG contains the entire photo and measurements. Only save authorized test images to a private location.','Шифрлээгүй PNG файлд зураг бүхэлдээ, хэмжилтүүдтэй орно. Зөвшөөрөлтэй туршилтын зургийг хувийн байршилд хадгална уу.'],
   discard:['Clear this assessment?','Хэмжилтийг арилгах уу?'],lose:['The photos and marks in every view will be cleared from memory. Saved files are unaffected.','Бүх зураг болон цэг санах ойгоос арилна. Өмнө хадгалсан файл өөрчлөгдөхгүй.'],
-  helpText:['1. Choose a frontal or side view. Open a JPEG, PNG or WebP with the Fox plate seated against the upper rim. Check the head position, camera perspective and the plate seating first.\n\n2. Frontal view — mark both pupil centers and two ends of the same straight front edge of the Fox plate. Profile — mark the inferior nasal ala, select and mark the tragus site, then mark the same edge of the side wing twice, well apart.\n\n3. The dashed line is parallel to the facial reference through the midpoint of the marked Fox edge. The large angle is the smaller separation between the two lines. Individual slopes use screen horizontal and clockwise is positive. Perspective and landmark choice can change the readings.\n\nThese photos cannot determine vertical dimension, depth, instrument seating or clinical acceptability. Nothing is saved to a patient chart. CSV exports only completed views and contains no photos.','1. Фокс хавтанг дээд хоршилтын лавт байрлуулсан эгц урд эсвэл хажуугийн JPEG, PNG, WebP зураг сонгоно. Толгой, камер, хавтангийн байрлалыг шалгана.\n\n2. Урд зурагт хоёр хүүхэн харааны төв ба хавтангийн урд ирмэгийн хоёр үзүүрийг тэмдэглэнэ. Хажуу зурагт хамрын угалзын доод ирмэг, чихний цэцгийн сонгосон цэг, хажуу жигүүрийн нэг ирмэг дээр хоорондоо зайтай хоёр цэг тэмдэглэнэ.\n\n3. Тасархай шугам нь Фокс ирмэгийн дундуур дайрч, нүүрний жишиг шугамтай зэрэгцэнэ. Том тоо нь хоёр шугамын бага өнцөг. Тус бүрийн налалтыг дэлгэцийн хэвтээ шугамтай харьцуулна. Цагийн зүүний дагуу эерэг байна.\n\nЗургаас өндөр, гүн, хавтангийн суулт, эмчилгээний тохиромжийг дүгнэхгүй. Картад автоматаар хадгалахгүй. CSV-д зөвхөн дууссан хэмжилт орно.']
+  helpText:['1. Choose a frontal or side view. Open a JPEG, PNG or WebP with the Fox plate seated against the upper rim. Check the head position, camera perspective and the plate seating first.\n\n2. Frontal view — mark both pupil centers and two ends of the same straight front edge of the Fox plate. Profile — mark the inferior nasal ala, select and mark the tragus site, then mark the same edge of the side wing twice, well apart.\n\n3. The dashed line is parallel to the facial reference through the midpoint of the marked Fox edge. The large angle is the smaller separation between the two lines. Individual slopes use screen horizontal and clockwise is positive. Perspective and landmark choice can change the readings.\n\nThese photos cannot determine vertical dimension, depth, instrument seating or clinical acceptability. Chart review is available only for a photo opened from a chart. Measurements are never saved automatically. CSV exports only completed views and contains no photos.','1. Фокс хавтанг дээд хоршилтын лавт байрлуулсан эгц урд эсвэл хажуугийн JPEG, PNG, WebP зураг сонгоно. Толгой, камер, хавтангийн байрлалыг шалгана.\n\n2. Урд зурагт хоёр хүүхэн харааны төв ба хавтангийн урд ирмэгийн хоёр үзүүрийг тэмдэглэнэ. Хажуу зурагт хамрын угалзын доод ирмэг, чихний цэцгийн сонгосон цэг, хажуу жигүүрийн нэг ирмэг дээр хоорондоо зайтай хоёр цэг тэмдэглэнэ.\n\n3. Тасархай шугам нь Фокс ирмэгийн дундуур дайрч, нүүрний жишиг шугамтай зэрэгцэнэ. Том тоо нь хоёр шугамын бага өнцөг. Тус бүрийн налалтыг дэлгэцийн хэвтээ шугамтай харьцуулна. Цагийн зүүний дагуу эерэг байна.\n\nЗургаас өндөр, гүн, хавтангийн суулт, эмчилгээний тохиромжийг дүгнэхгүй. Картад автоматаар хадгалахгүй. CSV-д зөвхөн дууссан хэмжилт орно.']
 };
 const pointLabels=[
   [['Pupil · screen left','Зүүн талын хүүхэн хараа'],['Pupil · screen right','Баруун талын хүүхэн хараа'],['Fox · front edge A','Фокс · урд ирмэг A'],['Fox · front edge B','Фокс · урд ирмэг B']],
@@ -100,9 +102,9 @@ const zero=()=>({img:null,first:null,refMethod:'manual',targetMethod:'manual',po
 let views=names.map(zero), view=openSmile?3:0, practice=!openSmile, seq=0, drag=null,pan=false,hidden=false;
 const current=()=>views[view];
 const ready=v=>v.img && G.measure(v.points).absolute!==null;
-const prompt=(title,body,confirm=true)=>new Promise(resolve=>{
+const prompt=(title,body,confirm=true,viewName='')=>new Promise(resolve=>{
   const m=$('modal');
-  $('modalTitle').textContent=t(title);$('message').textContent=t(body);
+  $('modalTitle').textContent=t(title)+(viewName?' · '+t(viewName):'');$('message').textContent=t(body);
   $('cancel').hidden=!confirm;$('cancel').textContent=t('cancel');$('ok').textContent=t(confirm?'ok':'done');
   m.returnValue='';m.onclose=()=>resolve(m.returnValue==='ok');
   $('cancel').onclick=()=>m.close('cancel');$('ok').onclick=()=>m.close('ok');m.showModal();
@@ -152,9 +154,23 @@ async function sample(){
   }
   render();
 }
-async function openFile(file,linked=false){
+let pendingLoad=null;
+async function openFile(file,linked=null){
   if(!file||$('modal').open||$('shapeDialog').open)return;
   const target=view,token=++seq;
+  pendingLoad=token;
+  updateReview();
+  try{await importImage(file,linked,target,token)}
+  finally{
+    if(pendingLoad===token){
+      pendingLoad=null;
+      updateReview();
+      // An early declined handoff can interrupt the initial sample decode.
+      if(practice&&token===seq&&!views.some(v=>v.img))sample();
+    }
+  }
+}
+async function importImage(file,linked,target,token){
   let url,img;
   try{
     if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>16*1024*1024)throw Error();
@@ -170,10 +186,13 @@ async function openFile(file,linked=false){
     return;
   }finally{if(url)URL.revokeObjectURL(url)}
   if(token!==seq||view!==target||$('modal').open||$('shapeDialog').open)return;
-  if((linked||practice||views.some(v=>v.img))&&!await prompt('ask',linked?'linkedAsk':practice?'replaceDemo':current().img?'replace':'sameCase'))return;
+  if((linked||practice||views.some(v=>v.img))&&!await prompt('ask',linked?'linkedAsk':practice?'replaceDemo':current().img?'replace':'sameCase',true,linked?.view))return;
   if(token!==seq||view!==target)return;
   if(practice)clearAll();
-  dismiss();drag=null;practice=false;views[view]={...zero(),img};hidden=pan=false;render();
+  // The chart link belongs only to the confirmed image. Loading any other
+  // file replaces the view object. Undo and repeat only restore mark state.
+  if(linked)view=names.indexOf(linked.view);
+  dismiss();drag=null;practice=false;views[view]={...zero(),img,linkId:linked?.linkId};hidden=pan=false;render();
 }
 const radius=()=>[1,2,4,8].includes(Number($('radius').value))?Number($('radius').value):2;
 const spanText=s=>!s?'—':s.saturated?t('ambiguous'):fmt(s.low)+' – '+fmt(s.high);
@@ -182,6 +201,24 @@ const profile=(i=view)=>i===1||i===2;
 const auxiliaryName=i=>t(i===3?'corners':'fox');
 const hint=()=>t(smile()?'smileHint':profile()?'sideHint':'frontHint');
 let proposal=null,workerJob=null,linkedPhotoSeen=false;
+function reviewable(v){
+  if(!v.linkId||practice||pendingLoad!==null||workerJob||proposal||drag||!ready(v))return false;
+  if(profile()?!['superior','middle','inferior'].includes(v.site):v.site!=='')return false;
+  return !v.first||G.repeatGap(v.first,v)!==null;
+}
+function updateReview(){
+  const v=current();
+  $('chartReview').hidden=!v.linkId;
+  $('chartReview').disabled=!reviewable(v);
+}
+function chartReview(){
+  const v=current();
+  if(parent===window||location.origin==='null'||$('modal').open||$('shapeDialog').open||!reviewable(v))return;
+  const movement=radius(),range=G.sensitivity(v.points,movement);
+  const report={kind:smile()?'smile':'rim',view:names[view],site:v.site,angle:G.measure(v.points).delta,
+    first:v.first?G.measure(v.first.points).delta:null,radius:movement,sensitivity:range&&!range.saturated?range.limit:null};
+  parent.postMessage({type:'oyudent-study-review',linkId:v.linkId,report},location.origin);
+}
 function dismiss(){
   if($('shapeDialog').open)closeShape();
   if(workerJob){
@@ -218,6 +255,7 @@ function checks(v){
   $('repeats').textContent=!v.first?'':gap===null?t('repeatNow'):
     t('first')+' '+fmt(G.measure(v.first.points).delta)+'   ·   '+t('second')+' '+fmt(G.measure(v.points).delta)+'   ·   '+t('gap')+' '+fmt(gap);
   $('summary').disabled=!views.some(ready);
+  updateReview();
 }
 function repeat(){
   const v=current();
@@ -436,7 +474,7 @@ function render(){
     b.textContent=t(names[i]);b.classList.toggle('done',!!ready(views[i]));
     b.setAttribute('aria-pressed',String(view===i));
   });
-  $('source').textContent=t(!v.img?'waiting':practice?'example':'local');
+  $('source').textContent=t(!v.img?'waiting':practice?'example':v.linkId?'linkedSource':'local');
   $('empty').hidden=!!v.img;$('emptyHint').textContent=hint();
   $('refKey').textContent=$('slopeName').textContent=refName;
   $('refSlope').textContent=fmt(ref);$('foxSlope').textContent=fmt(fox);
@@ -653,16 +691,22 @@ $('close').onclick=close;$('guide').onclick=()=>prompt('help',smile()?'methods':
 $('edge').onclick=suggestEdge;$('detect').onclick=suggestFace;$('repeat').onclick=repeat;
 $('accept').onclick=accept;$('reject').onclick=()=>{dismiss();render()};
 $('radius').onchange=render;$('method').onclick=()=>prompt('method','methods',false);$('summary').onclick=summary;
+$('chartReview').onclick=chartReview;
 window.addEventListener('message',e=>{
   if(parent===window||e.source!==parent||e.origin!==location.origin||e.origin==='null'||linkedPhotoSeen||
     e.data?.type!=='oyudent-rim-photo'||view!==(openSmile?3:0))return;
+  const {bytes,mime,view:requested,linkId}=e.data;
+  // Older hosts can still offer a photo without a return path.
+  if(requested!==undefined||linkId!==undefined){
+    if(!names.includes(requested)||(requested==='smile')!==openSmile||
+      typeof linkId!=='string'||!/^[a-f0-9]{32}$/i.test(linkId))return;
+  }
   linkedPhotoSeen=true;
-  const {bytes,mime}=e.data;
   if(!(bytes instanceof ArrayBuffer)||!bytes.byteLength||bytes.byteLength>16*1024*1024||!['image/jpeg','image/png','image/webp'].includes(mime)){
     if(!$('modal').open)prompt('error','formats',false);
     return;
   }
-  openFile(new Blob([bytes],{type:mime}),true);
+  openFile(new Blob([bytes],{type:mime}),{view:requested??names[view],linkId});
 });
 window.addEventListener('message',e=>{if(e.source===parent&&e.origin===location.origin&&e.data?.type==='oyudent-request-close-rim'&&!$('modal').open)close()});
 window.addEventListener('keydown',e=>{

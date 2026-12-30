@@ -119,11 +119,11 @@ test('web assets are local, all IDs available, no external scripts or storage',(
   assert.match(file,/^precision[-\w]*\.(?:js|css)$/);assert.ok(fs.statSync(path.join(base,file)).size>0);
  }
 });
-test('Ortho/Splint integration rejects foreign packets, keeps one pair and requires axial confirmation',async()=>{
+function fixture(){
  const vm=require('node:vm'),dir=path.resolve(__dirname,'../web/jaw');
  const html=fs.readFileSync(path.join(dir,'precision.html'),'utf8');
- const listeners={},nodes={},logs=[],pending=[],timers=[];
- const origin='http://127.0.0.1:8791',parent={postMessage:(m,o)=>{assert.equal(o,origin);logs.push(m.type)}};
+ const listeners={},nodes={},logs=[],messages=[],pending=[],timers=[];
+ const origin='http://127.0.0.1:8791',parent={postMessage:(m,o)=>{assert.equal(o,origin);logs.push(m.type);messages.push(structuredClone(m))}};
  const noop=()=>{};
  const create=(tag='div')=>{
   const obj={tag,children:[],style:{},dataset:{},setAttribute(k,v){this[k]=v},append(el){this.children.push(el)},replaceChildren(){this.children=[]},
@@ -137,7 +137,7 @@ test('Ortho/Splint integration rejects foreign packets, keeps one pair and requi
   return obj;
  };
  for(const [,tag,id]of html.matchAll(/<(\w+)[^>]* id="([^"]+)"/g))nodes[id]=create(tag);
- const document={getElementById:id=>nodes[id],documentElement:{},body:create(),createElement:create,querySelectorAll:q=>Array.from(html.matchAll(new RegExp(q.slice(1,-1)+'="([^"]+)"','g')),m=>Object.assign(create(),{dataset:{[q.at(-2)]:m[1]}}))};
+ const document={getElementById:id=>nodes[id],documentElement:{},body:create(),createElement:create,querySelectorAll:q=>Array.from(html.matchAll(new RegExp(q.slice(1,-1)+'="([^"]+)"','g')),m=>Object.assign(nodes[m[1]]||create(),{dataset:{[q.at(-2)]:m[1]}}))};
  const env={document,parent,location:{origin,hash:'#splint-mn'},Precision:P,
   URL:{createObjectURL(blob){pending.push(blob);return 'blob:test'},revokeObjectURL:noop},Blob,
   addEventListener:(name,f)=>{listeners[name]=f},setTimeout:(fn,delay)=>{if(delay<1000)timers.push(fn)},
@@ -145,7 +145,17 @@ test('Ortho/Splint integration rejects foreign packets, keeps one pair and requi
  env.window=env;vm.runInNewContext(fs.readFileSync(path.join(dir,'precision.js'),'utf8'),env);
  assert.deepEqual(logs,['oyudent-precision-ready']);assert.equal(document.documentElement.lang,'mn');
  const files=[{kind:'upper',name:'private-A.stl',bytes:binary(plane(0.25))},{kind:'lower',name:'private-B.stl',bytes:binary(plane(0))}];
- const send=(type='oyudent-precision-case',o=origin,source=parent)=>listeners.message({origin:o,source,data:{type,files}});
+ const send=(type='oyudent-precision-case',o=origin,source=parent,linkId,items=files)=>listeners.message({origin:o,source,data:{type,files:items,linkId}});
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ async function finish(){assert.equal(timers.length,1);timers.shift()();await tick()}
+ const linkId='deadcafe0123456789abcdef01020304';
+ async function link(items=files,id=linkId){send(undefined,origin,parent,id,items);await finish()}
+ function pick(x,y){const e={clientX:x,clientY:y,isPrimary:true,pointerId:1,button:0};nodes.view.onpointerdown(e);nodes.view.onpointerup(e)}
+ function confirm(value=true){nodes.confirmed.checked=value;nodes.confirmed.onchange()}
+ return {files,origin,parent,nodes,send,tick,finish,pick,confirm,link,linkId,logs,messages,pending,timers,document};
+}
+test('Ortho/Splint integration rejects foreign packets, keeps one pair and requires axial confirmation',async()=>{
+ const {origin,nodes,logs,pending,timers,document,send,pick}=fixture();
  send(undefined,'https://invalid.test');send(undefined,origin,{});assert.equal(timers.length,0);
  send();assert.equal(timers.length,1);timers.shift()();await new Promise(resolve=>setImmediate(resolve));
  nodes.language.click();assert.equal(document.documentElement.lang,'en');
@@ -153,8 +163,8 @@ test('Ortho/Splint integration rejects foreign packets, keeps one pair and requi
  nodes.confirmed.checked=true;nodes.confirmed.onchange();
  assert.equal(nodes.map.disabled,false);assert.match(nodes.detail.textContent,/0\.25 mm/);
  nodes.surface.click();
- function pick(x,y){const e={clientX:x,clientY:y,isPrimary:true,pointerId:1,button:0};nodes.view.onpointerdown(e);nodes.view.onpointerup(e)}
  pick(300,200);pick(510,350);assert.equal(nodes.calipers.children.length,1);
+ assert.equal(nodes.chart.hidden,true);nodes.review.onclick();assert.equal(logs.length,1);
  nodes.export.click();assert.equal(pending.length,1);
  const csv=await pending[0].text();
  assert.match(csv,/straight_3d/);assert.match(csv,/projected_in_band/);assert.doesNotMatch(csv,/private|\.stl/);
@@ -163,4 +173,65 @@ test('Ortho/Splint integration rejects foreign packets, keeps one pair and requi
  nodes.cancel.click();await new Promise(resolve=>setImmediate(resolve));assert.equal(logs.length,1);
  send('oyudent-request-close-precision');nodes.proceed.click();await new Promise(resolve=>setImmediate(resolve));
  assert.deepEqual(logs,['oyudent-precision-ready','oyudent-close-precision']);
+});
+test('only the linked parent can review a confirmed two-mesh assessment, with no raw chart or mesh data',async()=>{
+ const {nodes,send,link,linkId,origin,files,confirm,messages,pick}=fixture();
+ assert.equal(nodes.chart.hidden,true);nodes.review.onclick();
+ send(undefined,origin,{},linkId);send(undefined,'https://foreign.invalid',undefined,linkId);
+ await link(files.slice().reverse());
+ assert.equal(nodes.chart.hidden,false);assert.equal(nodes.review.disabled,true);
+ assert.match(nodes.review.textContent,/Картанд/);nodes.language.click();assert.equal(nodes.review.textContent,'Review for chart');
+ nodes.review.onclick();assert.equal(messages.length,1);
+ confirm();assert.equal(nodes.review.disabled,false);
+ nodes.threshold.value='0.3';nodes.threshold.onchange();nodes.review.click();
+ assert.deepEqual(messages.at(-1),{type:'oyudent-study-review',linkId,report:{kind:'arch',axis:'-Z',tiltX:0,tiltY:0,step:10/640,
+  distances:[],gap:{band:.3,within:100,negative:0}}});
+ nodes.surface.click();pick(300,200);assert.equal(nodes.review.disabled,true);nodes.review.onclick();
+ assert.equal(messages.length,2);assert.match(nodes.reviewHint.textContent,/Finish/);
+ pick(510,350);nodes.review.click();
+ assert.equal(messages.at(-1).report.distances.length,1);
+ near(messages.at(-1).report.distances[0],parseFloat(nodes.value.textContent),.00501);
+ pick(420,230);nodes.map.click();assert.equal(nodes.review.disabled,true);
+ nodes.remove.click();assert.equal(nodes.review.disabled,false);
+ confirm(false);assert.equal(nodes.review.disabled,true);nodes.review.onclick();
+ assert.equal(messages.length,3);
+});
+test('reprojection preserves case identity, resets confirmation and reports the actual new sample pitch',async()=>{
+ const {nodes,link,linkId,confirm,finish,messages}=fixture();
+ await link();confirm();
+ nodes.res.value='384';nodes.tiltX.value='10';nodes.tiltY.value='-2';
+ await nodes.res.onchange();nodes.review.onclick();assert.equal(messages.length,1);
+ await finish();assert.equal(nodes.confirmed.checked,false);
+ assert.equal(nodes.review.disabled,true);confirm();nodes.review.click();
+ const result=messages.at(-1),grid=P.scan(plane(.25),plane(),{resolution:384,direction:'-Z',tiltX:10,tiltY:-2});
+ assert.equal(result.linkId,linkId);near(result.report.step,grid.step);
+ assert.equal(result.report.tiltX,10);assert.equal(result.report.tiltY,-2);
+ assert.deepEqual(result.report.gap,{band:.1,within:P.stats(grid,.1).near,negative:P.stats(grid,.1).negative});
+});
+test('single arch requires a full 3D distance, then opening a local opposing STL revokes the chart link',async()=>{
+ const {nodes,link,linkId,files,confirm,finish,messages,pick}=fixture();
+ await link([{...files[1],bytes:binary(plane(0,.5))}]);
+ assert.equal(nodes.review.disabled,true);pick(300,200);nodes.review.onclick();assert.equal(messages.length,1);
+ pick(510,200);assert.equal(nodes.review.disabled,false);nodes.review.click();
+ const review=messages.at(-1);
+ assert.equal(review.linkId,linkId);assert.equal(review.report.axis,'+Z');
+ assert.equal(review.report.gap,null);assert.equal(review.report.distances.length,1);
+ const span=parseFloat(nodes.detail.textContent.match(/[0-9]+\.[0-9]+/)[0]);
+ near(review.report.distances[0],span*Math.sqrt(1.25),.006);
+ nodes.openB.click();
+ const opened=nodes.file.onchange({target:{files:[{name:'other.stl',arrayBuffer:async()=>files[0].bytes}]}});
+ nodes.proceed.click();await opened;await finish();
+ confirm();assert.equal(nodes.chart.hidden,true);nodes.review.onclick();
+ assert.equal(messages.length,2);
+});
+test('zero overlap, malformed links, duplicate cases and practice resets cannot generate chart entries',async()=>{
+ const {nodes,link,files,confirm,messages,finish}=fixture();
+ await link([files[0],{...files[1],bytes:binary(plane(0,0,0,20,30))}]);confirm();
+ assert.equal(nodes.review.disabled,true);nodes.review.onclick();assert.equal(messages.length,1);
+ const reset=nodes.new.onclick();nodes.proceed.click();await reset;await finish();
+ assert.equal(nodes.chart.hidden,true);nodes.review.onclick();assert.equal(messages.length,1);
+ for(const [double,id]of [[false,'not-a-link'],[true,undefined]]){
+  const f=fixture();await f.link(double?[...files,files[1]]:files,id);f.confirm();
+  assert.equal(f.nodes.chart.hidden,true);f.nodes.review.onclick();assert.equal(f.messages.length,1);
+ }
 });

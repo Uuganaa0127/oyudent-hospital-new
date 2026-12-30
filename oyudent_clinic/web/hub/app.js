@@ -1,11 +1,12 @@
 /* The desktop shell owns the station. Credentials live in memory for this page only. */
 (() => {
 'use strict';
-const M=window.OyudentClinic, ops=window.OyudentOps, studios=window.OyudentStudios;
+const M=window.OyudentClinic, ops=window.OyudentOps, studios=window.OyudentStudios, studies=window.OyudentStudies;
 const query=new URLSearchParams(location.search);
 const remote=location.protocol==='https:'||query.has('station')||query.get('chair')==='1';
 const link=M.link(location.protocol==='https:'?location.origin:'http://127.0.0.1:8795');
 let mn=localStorage.getItem('oyudent.language')==='mn', dark=localStorage.getItem('oyudent.dark')==='yes';
+let chosenPhoto=null,rimView='front';
 let c,session,meta,rev,raw,section='overview',pid=null,date=M.day(new Date()),tooth=null,filter='',caseName='',tab='timeline',stale=false,busy=false,refreshing=false,epoch=0,lastInput=Date.now();
 const root=document.createElement('div');root.id='desk';
 document.getElementById('loading').replaceWith(root);
@@ -38,7 +39,7 @@ const icon=n=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[n]+'
 const btn=(a,label,cl='',i='',id='')=>'<button type="button" class="hbtn '+cl+'" data-do="'+a+'" data-id="'+E(id)+'" title="'+E(label)+'">'+(i?icon(i):'')+'<span>'+E(label)+'</span></button>';
 const opt=(v,label,val)=>'<option value="'+E(v)+'"'+(String(v)===String(val)?' selected':'')+'>'+E(label)+'</option>';
 const input=(n,label,val='',attr='required')=>'<label>'+E(label)+'<input name="'+n+'" value="'+E(val)+'" '+attr+'></label>';
-const select=(n,l,options)=>'<label>'+E(l)+'<select name="'+n+'" required>'+options+'</select></label>';
+const select=(n,l,options,id='')=>'<label>'+E(l)+'<select '+(id?'id="'+id+'" ':'')+'name="'+n+'" required>'+options+'</select></label>';
 const empty=s=>'<p class="empty">'+E(s)+'</p>';
 const logo='<div class="logo"><img src="brand.svg" width="38" alt="">Oyudent</div>';
 const avatar=p=>'<span class="avatar tone'+p.id%4+'">'+E(p.name.trim().split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase())+'</span>';
@@ -55,20 +56,78 @@ function notice(s){
  let n=$('feedback');if(!n){n=document.createElement('div');n.id='feedback';n.setAttribute('role','status');document.body.append(n)}
  clearTimeout(notice.timer);n.textContent=s;notice.timer=setTimeout(()=>n.remove(),4700);
 }
-function error(e){if(e.status===401&&session){return lock()}if(e.status===409){stale=true;syncLabel()}const dest=document.querySelector('dialog[open] .warn')||$('signinError');if(dest)dest.textContent=e.message;else notice(e.message)}
+function error(e){if(e.status===401&&session){return lock()}if(e.status===409){stale=true;syncLabel()}const dest=Array.from(document.querySelectorAll?.('dialog[open] .warn')||[]).at(-1)||$('signinError');if(dest)dest.textContent=e.message;else notice(e.message)}
 function modal(title,content,ok,submit){
  const d=document.createElement('dialog');d.className='hmodal';d.setAttribute('aria-label',title);
  d.innerHTML='<form><div class="hrow"><h2>'+E(title)+'</h2>'+btn('dismiss',T('Close','Хаах'),'square','close')+'</div>'+content+'<div class="warn" role="alert"></div>'+(ok?'<button class="hbtn primary" type="submit">'+E(ok)+'</button>':'')+'</form>';
  d.querySelector('[data-do=dismiss]').onclick=()=>{if(!busy)d.close()};
  d.oncancel=e=>{if(busy)e.preventDefault()};d.onclose=()=>d.remove();
  const form=d.firstChild;
- form.onsubmit=async e=>{e.preventDefault();if(!submit||busy)return;const ok=form.querySelector('[type=submit]');ok.disabled=true;
+ form.onsubmit=async e=>{e.preventDefault();if(!submit||busy)return;const ok=form.querySelector('[type=submit]');ok.disabled=true;form.querySelector('.warn').textContent='';
   try{await submit(Object.fromEntries(new FormData(form)),form);d.close()}catch(ex){error(ex)}finally{ok.disabled=false}};
  document.body.append(d);d.showModal();return d;
 }
 function context(){
- return {touch:()=>{lastInput=Date.now()},scope:session,clinic:c,role:session.role,doctorId:meta.doctorId,branch:branch(),branches:meta.branches,mn,now:new Date(),actor:session.user,
+ const owner=session,branchId=session.branch,chartId=pid,group=caseName;
+ const active=()=>!!session&&session===owner&&session.branch===branchId&&pid===chartId&&caseName===group&&clinical();
+ const sign=(data,files)=>saveStudy(data,files,active);
+ return {sign,active,touch:()=>{lastInput=Date.now()},scope:session,clinic:c,role:session.role,doctorId:meta.doctorId,branch:branch(),branches:meta.branches,mn,now:new Date(),actor:session.user,
  openPatient,openSection:go,ask:showBrief,commit,commitMany,api:link.api,remote,modal,E,T,notice,error,patient:patient(pid),rows};
+}
+async function saveStudy(data,files,active){
+ const check=()=>{
+  if(!active()||data.patient!==pid||data.case!==caseName||
+    !studies.bind(data.report,files,pid,caseName)||
+    data.files.length!==files.length||data.files.some((id,i)=>id!==files[i].id)){
+   throw Object.assign(Error(T('Reopen the original chart and case.','Анхны карт болон кейсээ дахин нээнэ үү.')),{status:409});
+  }
+ };
+ check();
+ if(busy)throw Object.assign(Error('Wait for the previous save.'),{status:409});
+ busy=true;
+ try{
+  if(remote){
+   // Append on the server instead of resubmitting an old snapshot after
+   // staff at another station have changed the clinic during this study.
+   let receipt;
+   try{receipt=await link.api('study','POST',data)}
+   catch(e){
+    if(e.status===404||e.status===405)throw Object.assign(Error(T('Update the clinic server to 1.0.1 to save studies.','Хэмжилт хадгалахын тулд серверийг 1.0.1 хувилбар руу шинэчилнэ үү.')),{status:e.status});
+    throw e;
+   }
+   check();
+   if(!Number.isSafeInteger(receipt?.id)||receipt.id<1)throw Error('Missing receipt.');
+   stale=true;
+   try{
+    const state=await link.api('state');check();
+    ingest(state);render();
+   }catch(e){
+    if(e.status===401)throw e;
+    stale=true;syncLabel();
+    return {...receipt,refreshNeeded:true};
+   }
+   return receipt;
+  }
+  const append=()=>{
+   check();
+   const latest=M.decode(localStorage.getItem(M.key)),history=M.table(latest,'history');
+   const originals=data.files.map(id=>M.table(latest,'files').find(f=>f.id===id));
+   if(!studies.bind(data.report,originals,pid,caseName)||originals.some((r,i)=>r.blob!==files[i].blob)){
+    throw Object.assign(Error('The source files changed. Open this case again.'),{status:409});
+   }
+   const match=history.find(r=>r.study?.requestId===data.requestId);
+   const row=studies.demoRow(data,session.user,match?.id||M.next(history),session.branch);
+   if(match&&(match.patient!==pid||match.case!==caseName||match.author!==session.user||
+     JSON.stringify(match.study)!==JSON.stringify(row.study)))throw Object.assign(Error('This review has changed.'),{status:409});
+   const next=match?latest:M.apply(latest,{history:[row]},session.role,meta.doctorId);
+   const text=M.encode(next);
+   if(!match)localStorage.setItem(M.key,text);
+   raw=match?localStorage.getItem(M.key):text;c=next;epoch++;stale=false;
+   render();
+   return {id:row.id,duplicate:!!match};
+  };
+  return navigator.locks?await navigator.locks.request(M.key,append):append();
+ }finally{busy=false}
 }
 function ingest(s){meta=s;c=s.clinic;rev=s.revision;stale=false;epoch++;if(!patient(pid))pid=null}
 function syncLabel(){
@@ -85,7 +144,17 @@ async function commitMany(changes){
    await link.api('save','POST',{revision:rev,clinic:next});
    if(epoch!==stamp)throw Error('Workspace changed. Sign in again.');
    stale=true;
-   const data=await link.api('state');
+   let data;
+   try{data=await link.api('state')}
+   catch(e){
+    // A successful write followed by a failed refresh is already saved.
+    if(e.status===401)throw e;
+    if(epoch===stamp){
+     syncLabel();
+     notice(T('Saved. Refresh the chart to see the latest records.','Хадгаллаа. Сүүлийн мэдээллийг харахын тулд картаа шинэчилнэ үү.'));
+    }
+    return;
+   }
    if(epoch!==stamp)throw Error('Workspace changed. Sign in again.');
    ingest(data);
   }else{
@@ -94,7 +163,9 @@ async function commitMany(changes){
    if(navigator.locks)await navigator.locks.request(M.key,save);else save();
   }
   render();notice(T('Saved','Хадгаллаа'));
- }catch(e){if(e.status===409||remote&&!e.status){stale=true;syncLabel()}throw e}
+ }catch(e){if(e.status===409||remote&&!e.status){stale=true;syncLabel()}
+  if(remote&&!e.status&&epoch===stamp)throw Error(T('Save status unknown. Refresh and check for the change before entering it again.','Хадгалсан эсэх нь тодорхойгүй. Дахин оруулахын өмнө шинэчилж шалгана уу.'));
+  throw e}
  finally{busy=false}
 }
 const commit=(k,rows)=>commitMany({[k]:rows});
@@ -112,14 +183,14 @@ async function refresh(manual=false,id=null){
   if(!manual&&editing()){stale=true;return}
   if(remote){ingest(state);if(id)session.branch=id}
   else {const data=localStorage.getItem(M.key);c=M.decode(data);raw=data;stale=false;epoch++}
-  if(id){pid=null;caseName='';tooth=null;filter='';section='overview'}
+  if(id){pid=null;chosenPhoto=null;rimView='front';caseName='';tooth=null;filter='';section='overview'}
   render();
  }catch(e){if(id){link.use(prev);if($('branch'))$('branch').value=prev}stale=true;if(manual||e.status===401)error(e)}
  finally{refreshing=false;if(id)busy=false;syncLabel()}
 }
 function classic(){sessionStorage.setItem('oyudent.classic','yes');location.reload()}
 function lock(toClassic=false){
- epoch++;session=null;c=null;meta=null;pid=null;filter='';caseName='';tooth=null;stale=false;section='overview';
+ epoch++;chosenPhoto=null;rimView='front';session=null;c=null;meta=null;pid=null;filter='';caseName='';tooth=null;stale=false;section='overview';
  document.querySelectorAll('dialog,#feedback').forEach(d=>{if(d.open)d.close();d.remove()});root.replaceChildren();
  if(remote)link.logout().catch(()=>{}).finally(()=>toClassic?classic():login());else if(toClassic)classic();else location.reload();
 }
@@ -143,12 +214,12 @@ async function login(){
  }catch(ex){error(ex);$('login').innerHTML=btn('retry',T('Reconnect','Дахин холбогдох'))}
 }
 function go(k){if(!pages().includes(k))return;section=k;if(k==='patients')pid=null;render()}
-function openPatient(id){if(!patient(id))return;pid=+id;section='patients';filter='';tooth=null;tab='timeline';caseName=own('files').slice(-1)[0]?.case||'Baseline';render()}
+function openPatient(id){if(!patient(id))return;chosenPhoto=null;rimView='front';pid=+id;section='patients';filter='';tooth=null;tab='timeline';caseName=own('files').slice(-1)[0]?.case||'Baseline';render()}
 function render(){
  if(!session)return;
  appearance();if(!pages().includes(section))section='operations';
  const labels=names(),br=branch();
- root.innerHTML='<aside class="rail">'+logo+'<nav>'+pages().map(k=>btn('nav',labels[k],section===k?'current':'',k,k)).join('')+'</nav><div class="railfoot">'+btn('classic',T('All Flutter apps','Бүх апп'),'','classic')+'<small>HOSPITAL &nbsp; 1.0.0</small></div></aside>'+
+ root.innerHTML='<aside class="rail">'+logo+'<nav>'+pages().map(k=>btn('nav',labels[k],section===k?'current':'',k,k)).join('')+'</nav><div class="railfoot">'+btn('classic',T('All Flutter apps','Бүх апп'),'','classic')+'<small>HOSPITAL &nbsp; 1.0.1</small></div></aside>'+
  '<div class="surface"><header class="htop"><strong>'+labels[section]+'</strong>'+(session.role!=='stock'?btn('find',T('Find a patient   ⌘ K','Үйлчлүүлэгч хайх   ⌘ K'),'searchbar','search'):'')+
  '<div class="tools">'+(meta.branches.length>1?'<select id="branch" aria-label="Clinic">'+meta.branches.map(b=>opt(b.id,b.name,br.id)).join('')+'</select>':'<b class="branch">'+E(br.name)+'</b>')+
  '<button type="button" id="sync" data-do="refresh"></button>'+btn('language',mn?'EN':'MN','quiet')+btn('dark',T('Appearance','Өнгө'),'square','moon')+(remote?btn('signout',T('Sign out','Гарах'),'square','logout'):'')+'</div></header>'+
@@ -224,7 +295,7 @@ function item(title,detail,action=''){return '<div class="item"><div><strong>'+E
 function timeline(){
  const cards=[...own('entries'),...own('history')].filter(r=>!tooth||r.tooth===tooth).sort((a,b)=>Date.parse(b.date)-Date.parse(a.date));
  return chart()+'<div class="panel"><h2>'+T('Clinical timeline','Эмчилгээний түүх')+(tooth?' · '+tooth:'')+'</h2>'+
- (cards.map(r=>item((r.tooth?'#'+r.tooth+' · ':'')+(r.service||r.category),[shortDate(r.date),r.author||doctor(r.dentist),r.note||r.text].filter(Boolean).join(' · '))).join('')||empty(T('No notes or treatments yet.','Тэмдэглэл, эмчилгээ алга.')))+'</div>';
+ (cards.map(r=>item((r.tooth?'#'+r.tooth+' · ':'')+(r.service||r.category),[shortDate(r.date),r.author||doctor(r.dentist),r.note||r.text].filter(Boolean).join(' · '),studies.valid(r.study?.report)?btn('study',T('Details','Дэлгэрэнгүй'),'mini','',r.id):'')).join('')||empty(T('No notes or treatments yet.','Тэмдэглэл, эмчилгээ алга.')))+'</div>';
 }
 function finance(){
  let html='<section class="panel"><h2>'+T('Care plans','Эмчилгээний төлөвлөгөө')+'</h2>';
@@ -251,15 +322,24 @@ function record(p){
  (tab==='visits'?'<section class="panel">'+(appointmentList||empty(T('No visits','Үзлэг алга')))+'</section>':tab==='files'?filePanel():tab==='plans'?finance():tab==='timeline'?(active.length?'<div class="panel">'+active.map(v=>visitRow(v,true)).join('')+'</div>':'')+timeline():btn('nav',T('Lab queue','Лаборатори'),'primary','operations','operations'))+'</div>';
 }
 function studioGrid(fromCase,small=false){
- const opts=studios.list(mn);
+ const opts=studios.list(mn).filter(([id])=>!fromCase||id!=='jaw');
  return '<div class="studioGrid '+(small?'compact':'')+'">'+opts.slice(0,small?4:opts.length).map(([id,name,i,desc],j)=>'<button class="studio" data-do="'+(fromCase?'caseStudio':'studio')+'" data-id="'+id+'"><span class="tile tone'+j%4+'">'+icon(i)+'</span><span><strong>'+E(name)+'</strong>'+(small?'':'<small>'+E(desc)+'</small>')+'</span>'+icon('arrow')+'</button>').join('')+'</div>';
 }
 function filePanel(){
  const files=own('files'),cases=Array.from(new Set([caseName,...files.map(f=>f.case)])),cur=files.filter(f=>f.case===caseName);
  const photos=cur.filter(f=>f.kind==='photo');
+ if(!photos.some(f=>f.id===chosenPhoto))chosenPhoto=photos.at(-1)?.id||null;
+ const picker=photos.length?'<div class="photoChoice">'+
+  select('photo',T('Photograph','Гэрэл зураг'),photos.map(p=>opt(p.id,'#'+p.id+' · '+p.name,chosenPhoto)).join(''),'photo')+
+  select('rimView',T('Rim photo view','Хоршилтын зураг'),['front','left','right'].map((v,i)=>opt(v,T(['Front','Left profile','Right profile'][i],['Урд','Зүүн хажуу','Баруун хажуу'][i]),rimView)).join(''),'rimView')+
+  btn('currentPhoto',T('Check photo','Зураг шалгах'),'','camera')+'</div>':'';
+
  return '<section class="panel"><div class="hrow"><h2>'+T('Case files','Кейсийн файл')+'</h2><div class="actions"><select id="case" aria-label="Case">'+cases.map(n=>opt(n,n,caseName)).join('')+'</select>'+btn('file',T('Attach','Файл нэмэх'),'','plus')+(remote?btn('phone',T('Phone','Утас'),'primary','camera'):'')+'</div></div>'+
  (cur.map(r=>item(r.name,r.kind+' · '+shortDate(r.date)+' · '+(r.size/1048576).toFixed(2)+' MB',r.kind==='photo'?btn('preview',T('View','Үзэх'),'mini','',r.id):'')).join('')||empty(T('Attach a photo, CBCT or scan before opening a case.','Кейс нээхийн өмнө зураг эсвэл скан нэмнэ үү.')))+'</section>'+
- '<section class="panel"><div class="hrow"><h2>'+T('Use this case in','Кейс нээх')+'</h2>'+(photos.length?'<select id="photo" aria-label="Photo">'+photos.map(p=>opt(p.id,p.name,photos.at(-1).id)).join('')+'</select>':'')+'</div>'+studioGrid(true)+'</section>';
+ studies.list(context(),caseName)+
+ '<section class="panel"><div class="hrow"><h2>'+T('Use this case in','Кейс нээх')+'</h2></div>'+picker+
+ '<p class="studyHelp">'+T('For a signed measurement, open an attached photo or STL and select Review for chart in the studio. Smile AI always uses a frontal view.','Зураг эсвэл STL нээж, студи дотор «Картанд оруулахын өмнө шалгах» товчийг дарна уу. Инээмсэглэл AI-д урдаас авсан зураг ашиглана.')+'</p>'+
+ studioGrid(true)+'</section>';
 }
 
 
@@ -342,7 +422,7 @@ function bill(action,id){
 }
 function settings(){
  return heading(T('Workspace settings','Тохиргоо'),session.user+' · '+session.role+' · '+branch().name)+
- '<section class="panel">'+item(T('Hospital 1.0.0 · evaluation','Hospital 1.0.0 · туршилт'),T('Use fictional data only. Imaging tools require independent professional review.','Зөвхөн жишээ өгөгдөл ашиглана уу. Хэмжилтийг мэргэжлийн хүнээр шалгуулна уу.'),btn('refresh',T('Refresh','Шинэчлэх'),'','refresh'))+
+ '<section class="panel">'+item(T('Hospital 1.0.1 · evaluation','Hospital 1.0.1 · туршилт'),T('Use fictional data only. Imaging tools require independent professional review.','Зөвхөн жишээ өгөгдөл ашиглана уу. Хэмжилтийг мэргэжлийн хүнээр шалгуулна уу.'),btn('refresh',T('Refresh','Шинэчлэх'),'','refresh'))+
  item(T('Original Flutter workspace','Flutter систем'),T('Team access, Тайлан, full calendar, Smile design, gestures and advanced charting. Finish edits before switching.','Ажилтны эрх, тайлан, хуанли, инээмсэглэлийн загвар болон бусад. Солихоос өмнө хадгална уу.'),btn('classic',T('Open','Нээх'),'primary','classic'))+
  item(T('Display','Дэлгэц'),T('Language and appearance','Хэл, өнгө'),btn('language',mn?'English':'Монгол')+btn('dark',T('Switch theme','Өнгө солих'),'','moon'))+
  (remote&&session.role==='admin'?'<h2>'+T('Recent branch activity','Салбарын сүүлийн үйлдлүүд')+'</h2>'+meta.events.slice(0,12).map(e=>item(e.action,e.user+' · '+e.date)).join(''):'')+'</section>';
@@ -357,7 +437,9 @@ function brief(){
 function showBrief(s){modal(T('Department summary','Хэсгийн тайлан'),'<p style="white-space:pre-wrap">'+E(s)+'</p><p>'+T('Review these counts in Operations before making changes.','Үйл ажиллагаа хэсэгт тоог шалгана уу.')+'</p>')}
 root.addEventListener('change',e=>{
  if(e.target.id==='date'&&e.target.value){date=e.target.value;render()}
- if(e.target.id==='case'){caseName=e.target.value;render()}
+ if(e.target.id==='case'){caseName=e.target.value;chosenPhoto=null;rimView='front';render()}
+ if(e.target.id==='photo')chosenPhoto=+e.target.value;
+ if(e.target.id==='rimView')rimView=e.target.value;
 });
 root.onclick=async ev=>{
  const b=ev.target.closest('[data-do]');if(!b||busy||b.closest('#ops'))return;
@@ -383,8 +465,10 @@ root.onclick=async ev=>{
    case 'entry':case 'plan':treatment(a==='plan');break;
    case 'review':case 'invoice':case 'pay':bill(a,id);break;
    case 'arrive':case 'start':case 'cancel':case 'finish':await transition(a,id);break;
+   case 'study':if(clinical())studies.inspect(context(),+id);break;
+   case 'currentPhoto':if(clinical()&&chosenPhoto)await studios.action(context(),'preview',chosenPhoto,caseName);break;
    case 'file':case 'preview':case 'phone':case 'studio':case 'caseStudio':
-    if(clinical())await studios.action(context(),a,id,caseName,name=>{caseName=name;render()});break;
+    if(clinical())await studios.action(context(),a,id,caseName,name=>{caseName=name;chosenPhoto=null;rimView='front';render()});break;
    case 'draft':{
     const out=$('draftOutput');out.textContent=T('Preparing…','Бэлдэж байна…');b.disabled=true;
     try{const r=await link.api('briefing'+(mn?'/mn':''));out.textContent=r.draft}catch(e){out.textContent=e.message;if(e.status===401)lock()}finally{b.disabled=false}
