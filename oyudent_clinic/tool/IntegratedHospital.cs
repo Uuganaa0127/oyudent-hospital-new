@@ -46,7 +46,7 @@ class HospitalWindow : Window {
     }
 
     HospitalWindow() {
-        Title = "Oyudent Hospital   /   0.3.0";
+        Title = "Oyudent Hospital   /   1.0.0";
         Width=1380; Height=900; MinWidth=800; MinHeight=560;
         WindowStartupLocation=WindowStartupLocation.CenterScreen;
         WindowState=WindowState.Maximized;
@@ -152,7 +152,7 @@ class HospitalWindow : Window {
                 }
             }
             running=true;
-            Title="Oyudent Hospital   /   "+(mode=="main"?"Main server    "+ip+" : 8843":mode=="join"?"Workstation":mode=="local"?"This computer":"Demo")+"    /    0.3.0";
+            Title="Oyudent Hospital   /   "+(mode=="main"?"Main server    "+ip+" : 8843":mode=="join"?"Workstation":mode=="local"?"This computer":"Demo")+"    /    1.0.0";
             await Browser(profile);
             if(closed) return;
             api.EnableRaisingEvents=true;

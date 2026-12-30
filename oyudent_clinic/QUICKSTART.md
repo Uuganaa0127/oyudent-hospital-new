@@ -1,8 +1,14 @@
-# Oyudent Hospital 0.3.0 · Windows x64
+# Oyudent Hospital 1.0.0 · Windows x64
 
-Use version 0.3.0 on the main PC and all workstations. Close the old test app and back up its profile before switching. Extract to a fresh directory. Existing test workspaces use the same storage location.
+Use version 1.0.0 on the main PC and all workstations. Close the old test app and back up its profile before switching. Extract to a fresh directory. Existing test workspaces use the same storage location.
 
-## New in the workspace
+## Patient 360
+
+Open **Oyudent-Hospital.exe**. Choose the demo, local clinic, main server or workstation. Start with Overview, Patients and Dental studios. In the patient chart, choose Files & studios to open a selected case. All Flutter apps opens the existing hospital modules in the same window. Finish edits before switching. Shared accounts must sign in again.
+
+Read the [1.0.0 guide](docs/HOSPITAL-1.md), [clinical measurement limits](docs/RIM-ALIGNMENT.md), [STL review](docs/PRECISION.md) and [operations instructions](docs/OPERATIONS.md). Use fictional data only. A resource refresh built from the 0.3.0 installer preserves that original executable and its title bar. The startup screen and Patient 360 show the workspace version.
+
+## All Flutter apps
 
 - **Apps** shows work due, appointments and staff alerts for your access level. Press Ctrl+K or ⌘K on Mac to search from Apps. Enter opens a single result. Escape clears the search.
 - **Workforce** lets administrators manage employees, contract and license alerts, leave and gross pay estimates. The leave shortcut opens pending decisions. Approved leave affects shift coverage without cancelling bookings.
@@ -27,7 +33,7 @@ ZIP файлыг бүрэн задлаад **Oyudent-Hospital.exe** програ
 
 Extract the entire ZIP on each Windows PC. Keep all files together. Start **Oyudent-Hospital.exe**. It needs Microsoft Edge WebView2 Runtime and .NET Framework 4.8. One Windows window contains the Flutter workspace, camera and both 3D studios. Use the language switch on the startup screen or inside the workspace. **Open demo** requires no network. Use the connection options on the startup screen for shared data.
 
-1. **This computer** is for the main PC only. Click **Staff sign in** to create the administrator with a unique password of at least 12 characters. New workspaces include sample doctors and services and no patients. An existing shared test profile on this PC will reopen. Use **Hospital → Staff & branches** to create the other clinic accounts. Link each doctor to an approved profile. Assign the correct roles and branches. Never reuse the administrator credentials at reception.
+1. **This computer** is for the main PC only. Use the initial setup screen to create the administrator with a unique password of at least 12 characters. New workspaces include sample doctors and services and no patients. An existing shared test profile on this PC will reopen. Use **Hospital → Staff & branches** to create the other clinic accounts. Link each doctor to an approved profile. Assign the correct roles and branches. Never reuse the administrator credentials at reception.
 2. Close and reopen the application. Under **Main server** select the private IPv4 address on the clinic LAN and choose **Start server**. Pick a stable address on the correct network. Save the public .oyuhospital file when prompted. Copy just this file and the application ZIP to the four workstations through a trusted channel. Keep the key, database and all other profile files on this PC. Keep the main app open. Signing out of the clinic leaves the server available until you close the window.
 3. On each other PC select **Workstation**, open that connection file and sign in. This mode verifies the main computer’s certificate and has no independent patient database. Keep the file for reconnecting. If the IP changes, restart the main app with the new IP and distribute the new file. The local certificate is valid for one year. Plan renewal with your administrator before expiry.
 4. Register one fictional patient at reception. Check the same chart ID from a second authorized account. Add an example photo and review it on a third PC. The patient list, history and attachments follow access rules. Appointments, staffing, stock and management figures belong to the selected clinic. Active screens check for updates every five seconds by default. Editors and secondary screens can pause updates. Return to the main screen or use **Refresh records** before editing. If another PC saved first, reload and review before retrying.
