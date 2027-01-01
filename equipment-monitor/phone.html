@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Oyudent Hospital · Alerts</title>
+<link rel="icon" href="/brand.svg"><link rel="stylesheet" href="/monitor.css">
+<script defer src="/phone.js"></script></head><body class="phone"><header><div class="wrap row"><div class="brand"><img src="/brand.svg" width="32" alt="">Oyudent</div>
+<span class="product" data-t="Hospital|Эмнэлэг"></span>
+<div class="right row"><span id="connection" class="tag"></span><button id="lang" type="button">МН</button></div>
+</div></header>
+<main class="wrap">
+ <h1 class="title" data-t="Hospital alerts|Эмнэлгийн мэдэгдэл"></h1>
+ <p id="error" role="alert" hidden></p>
+ <div id="board" class="stack" hidden>
+  <section id="alarm" hidden role="alert"><h2 id="alertTitle"></h2><p id="alertDetail"></p><button id="dismiss" data-t="Dismiss|Хаах"></button></section>
+  <section id="servicePanel" class="panel" hidden>
+   <div class="row split"><h2 data-t="Care and supplies|Арчилгаа ба хангамж"></h2><span id="serviceCount" class="tag"></span></div>
+   <div id="serviceList" role="status" aria-live="polite"></div>
+   <p id="serviceHint" class="notice" data-t="Open Equipment Care or Smart Supply in Hospital for details.|Дэлгэрэнгүйг Hospital доторх Засвар үйлчилгээ эсвэл Ухаалаг хангамж хэсгээс үзнэ үү."></p>
+  </section>
+  <div id="machines" role="group" aria-label="Equipment"></div>
+  <section class="panel unit"><section class="hero">
+ <div class="metric">
+  <div class="mode" id="mode"></div>
+  <h2 id="name">…</h2>
+  <div id="phase" class="phase" role="status">…</div>
+  <div class="row reading"><strong id="percent">—</strong><span id="remaining"></span></div>
+  <div id="track" role="progressbar" aria-label="Cycle" aria-valuemin="0" aria-valuemax="100"><div id="progress"></div></div>
+ </div>
+ <svg class="machine" id="illustration" aria-hidden="true" viewBox="0 0 342 266">
+ <defs>
+  <linearGradient id="shell" x1="0" x2=".85" y1="0" y2=".72">
+   <stop stop-color="#ffffff"/><stop offset=".58" stop-color="#e1edfb"/><stop offset="1" stop-color="#b8cde5"/>
+  </linearGradient>
+  <linearGradient id="body" x1=".3" y1="0" x2=".7" y2="1"><stop stop-color="#819dbf"/><stop offset="1" stop-color="#405d83"/></linearGradient>
+  <linearGradient id="cabinet" x1=".4" y1="0" x2=".45" y2="1"><stop stop-color="#25446a"/><stop offset=".8" stop-color="#0b1c35"/><stop offset="1" stop-color="#1b3d60"/></linearGradient>
+  <linearGradient id="metal"><stop stop-color="#97aec9"/><stop offset=".43" stop-color="#f8ffff"/><stop offset="1" stop-color="#7997b5"/></linearGradient>
+  <radialGradient id="lit"><stop stop-color="currentColor" stop-opacity=".58"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient>
+ </defs>
+ <ellipse cx="175" cy="236" rx="145" ry="16" fill="#051836" opacity=".4"/>
+ <path d="M71 214h33v23H71zM223 214h33v23h-33zM251 204h29v21h-29z" fill="#071c36"/>
+ <path d="M243 47l46-19q16 0 16 19v150q0 14-14 19l-46 16Z" fill="url(#body)"/>
+ <path d="M41 58Q42 40 52 37L93 23h190q9 0 14 7l-43 24z" fill="#eff7ff"/>
+ <rect x="37" y="39" width="226" height="192" rx="21" fill="url(#shell)"/>
+ <rect x="48" y="51" width="166" height="147" rx="14" fill="#6e89a7"/>
+ <rect x="51" y="54" width="160" height="142" rx="12" fill="url(#cabinet)"/>
+ <path d="M67 68v110h127V68M66 164h129M74 79h111" fill="none" stroke="#4c6889" stroke-width="4"/>
+ <ellipse cx="132" cy="131" rx="82" ry="74" fill="url(#lit)" opacity=".62"/>
+ <g class="mill">
+  <rect x="65" y="140" width="126" height="22" rx="7" fill="#7b97af"/>
+  <rect x="82" y="127" width="98" height="43" rx="18" fill="url(#metal)"/>
+  <ellipse cx="131" cy="145" rx="43" ry="19" fill="#2c4660"/>
+  <ellipse cx="131" cy="145" rx="35" ry="14" fill="#dde9f3"/>
+  <ellipse cx="131" cy="143" rx="32" ry="12" fill="#fbfbfd"/>
+  <g class="cut"><rect x="112" y="66" width="38" height="35" rx="5" fill="url(#metal)"/>
+  <path d="M115 101h32l-6 15h-20Z" fill="#8799b1"/><path d="M125 116h12v11h-12z" fill="#ebf6ff"/>
+  <path d="M131 125v15" stroke="#a0aebb" stroke-width="3"/><circle cx="131" cy="141" r="3" fill="currentColor"/></g>
+ </g>
+ <g class="printer">
+  <rect x="76" y="151" width="112" height="20" rx="6" fill="#5795be"/>
+  <path d="M99 151v-28l12-17 13 21v24M134 151v-40l15-10 13 10v40" fill="#c7e3fc"/>
+  <g class="cut"><path d="M125 66h12v26h-12zM78 91h105v10H78z" fill="url(#metal)"/></g>
+ </g>
+ <g class="furnace"><rect x="82" y="77" width="96" height="90" rx="12" fill="#a04e33"/>
+  <path d="M95 93h69l-65 16h65l-65 15h65l-65 16h65" stroke="#ffc17d" stroke-width="6" fill="none"/>
+  <path d="M90 148h80v9H90z" fill="#fff9ed"/></g>
+ <path d="M58 72h144" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+ <path d="M55 59h66L56 172Z" fill="white" opacity=".075"/>
+ <rect x="221" y="63" width="34" height="60" rx="6" fill="#192e4d"/>
+ <path d="M227 81h21m-21 6h14m-14 6h17" stroke="#b3d6fc" stroke-width="2" stroke-linecap="round"/>
+ <circle cx="238" cy="110" r="5" fill="currentColor"/>
+ <rect x="57" y="207" width="141" height="5" rx="2" fill="#7289a6"/>
+ <path d="M276 113l18-7m-18 16 18-7m-18 16 18-7m-18 16 18-7m-18 16 18-7m-18 16 18-7m-18 16 18-7" stroke="#364e6d" stroke-width="3" stroke-linecap="round"/>
+</svg>
+</section>
+<div class="meta row"><span id="job"></span><span id="last"></span></div>
+<p id="detail"></p></section>
+  <section class="panel"><h2 data-t="On this phone|Энэ утсан дээр"></h2>
+   <p data-t="Keep this page open and the screen awake on the same Wi-Fi. For alerts with the screen off, pair Telegram in Hospital.|Ижил Wi-Fi сүлжээнд энэ хуудсыг нээлттэй, дэлгэцээ асаалттай байлгана уу. Дэлгэц унтарсан үед мэдэгдэл авахын тулд Hospital дотроос Telegram холбоно уу."></p>
+   <button class="wide" id="sound" data-t="Enable and test sound|Дууг асааж шалгах"></button></section>
+  <section class="panel history">
+ <div class="row split"><h2 data-t="Activity|Үйл явдал"></h2><span id="eventsCount" class="tag"></span></div>
+ <div id="events"></div>
+</section>
+ </div>
+</main></body></html>

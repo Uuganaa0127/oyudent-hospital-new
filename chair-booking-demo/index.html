@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Oyudent · Clinic Desk</title>
+<link rel="icon" href="brand.svg">
+<link rel="stylesheet" href="chair.css">
+<link rel="stylesheet" href="desk.css">
+<script defer src="renderer.js"></script>
+<script defer src="scene.js"></script>
+<script defer src="schedule.js"></script>
+<script defer src="secretary.js"></script>
+<script defer src="desk.js"></script>
+<script defer src="ui.js"></script>
+</head>
+<body>
+<header><div class="wrap top">
+ <a class="brand" href="index.html"><img src="brand.svg" alt="" width="35" height="35">Oyudent</a>
+ <nav aria-label="Menu">
+  <button data-action="map" class="active" aria-current="page"><i data-i="floor"></i><span data-en="Chair map" data-mn="Сандлын зураглал"></span></button>
+  <button data-action="assistant"><i data-i="spark"></i><span data-en="AI Secretary" data-mn="AI туслах"></span></button>
+  <button data-action="bookings"><i data-i="calendar"></i><span data-en="My bookings" data-mn="Миний захиалга"></span><b id="total">0</b></button>
+  <button data-action="usage"><i data-i="chart"></i><span data-en="Chair usage" data-mn="Ашиглалт"></span></button>
+  <button data-action="equipment" id="openLab"><i data-i="equipment"></i><span data-en="Equipment" data-mn="Төхөөрөмж"></span></button>
+ </nav>
+ <button class="lab-summary" data-action="equipment" id="labSummary" hidden>
+  <span class="lab-cap"><i data-i="activity"></i><span data-en="Lab monitor" data-mn="Лаборатори"></span></span>
+  <strong id="labStatus"></strong><span class="lab-track"><i id="labProgress"></i></span>
+ </button>
+ <div class="account"><button class="plain" data-action="theme" id="theme" data-title="Switch theme|Өнгө солих"><i data-i="theme"></i></button><span class="demo" data-en="Demo clinic" data-mn="Жишээ эмнэлэг"></span><button data-action="language" id="language" class="plain"></button></div>
+</div></header>
+<main class="wrap">
+ <div class="bar">
+  <div><div class="heading-row"><button id="exitChange" class="link" data-action="exitChange" hidden></button><h1 id="headline" data-en="Book a chair" data-mn="Цаг захиалах"></h1></div>
+  <p data-en="Select a room on the map, then choose your dentist and time." data-mn="Зураг дээрээс өрөөгөө сонгоод эмч, цагаа тохируулна уу."></p></div>
+  <div class="filters">
+   <label class="field"><i data-i="calendar"></i><span><small data-en="Visit date" data-mn="Үзлэгийн өдөр"></small><input id="day" type="date" required></span></label>
+   <label class="field"><i data-i="tooth"></i><span><small data-en="Service" data-mn="Үйлчилгээ"></small><strong id="serviceLabel"></strong></span><i data-i="down"></i><select id="service"></select></label>
+  </div>
+ </div>
+ <div class="daybar">
+  <div id="days" role="group" aria-label="Dates"></div>
+  <button class="ai-open" data-action="assistant"><i data-i="spark"></i><span data-en="Ask the secretary" data-mn="AI туслахаас асуух"></span><kbd>Ctrl J</kbd></button>
+ </div>
+ <div id="storageNote" hidden role="status"></div>
+ <div class="layout">
+  <section class="floor panel">
+   <div class="mapbar">
+    <div class="at"><i data-i="clock"></i><b id="atTime"></b><span id="freeCount"></span></div>
+    <div class="switch"><button data-action="home" id="threeD" aria-pressed="true"><i data-i="cube"></i>3D</button><button data-action="plan" id="plan" aria-pressed="false"><i data-i="floor"></i><span data-en="Plan" data-mn="План"></span></button></div>
+   </div>
+   <div class="viewport" id="viewport">
+    <canvas tabindex="0" id="scene" aria-describedby="drag"></canvas>
+    <div id="pins"></div>
+    <p hidden id="noScene" data-en="Choose a room below. The 3D view is unavailable." data-mn="Доороос өрөө сонгоно уу. 3D харагдац идэвхгүй байна."></p>
+   </div>
+   <div class="mapfoot">
+    <span id="drag"><i data-i="move"></i><span data-en="Drag to rotate" data-mn="Чирж эргүүлэх"></span></span>
+    <div class="orbit">
+     <button data-action="left" data-title="Rotate left|Зүүн тийш эргүүлэх"><i data-i="left"></i></button>
+     <button data-action="right" data-title="Rotate right|Баруун тийш эргүүлэх"><i data-i="right"></i></button>
+     <button data-action="farther" data-title="Zoom out|Жижигрүүлэх"><i data-i="minus"></i></button>
+     <button data-action="closer" data-title="Zoom in|Томруулах"><i data-i="plus"></i></button>
+     <button data-action="home" data-title="Reset view|Эхний байрлал"><i data-i="fit"></i></button>
+    </div>
+   </div>
+   <div id="rooms" role="group"></div>
+  </section>
+  <aside class="panel details">
+   <div class="chair-head">
+    <div id="chairTile"></div>
+    <div><small id="chairNumber"></small><h2 id="roomName"></h2></div>
+    <span id="availability"></span>
+   </div>
+   <div class="provider"><div class="split"><span data-en="Dentist" data-mn="Эмч"></span><button data-action="resetDoctor" class="link" hidden id="resetDoctor" data-en="Use room dentist" data-mn="Өрөөний эмч"></button></div>
+    <span class="field"><span id="avatar"></span><span id="doctorLabel"></span><i data-i="down"></i><select id="doctor"></select></span>
+   </div>
+   <div class="time-head"><b data-en="Start time" data-mn="Эхлэх цаг"></b><button class="link" data-action="suggest"><i data-i="spark"></i><span data-en="Find a time" data-mn="Сул цаг олох"></span></button></div>
+   <div id="times" role="group"></div>
+   <p class="reason" id="reason" aria-live="polite"></p>
+   <div class="booking-footer">
+    <div class="summary"><span id="range"></span><span id="duration"></span></div>
+    <button data-action="review" class="primary" id="review"><span data-en="Review booking" data-mn="Захиалга шалгах"></span><i data-i="arrow"></i></button>
+   </div>
+  </aside>
+ </div>
+ <footer><i data-i="info"></i><span data-en="Fictional rooms and dentists. Times are simulated. Bookings stay on this device." data-mn="Өрөө, эмч, цаг нь жишээ мэдээлэл. Захиалга зөвхөн энэ төхөөрөмжид хадгалагдана."></span></footer>
+</main>
+<dialog id="secretaryPane" aria-labelledby="secTitle">
+ <div class="sec-top">
+  <span class="sec-icon"><i data-i="spark"></i></span>
+  <div><h2 id="secTitle" data-en="Clinic AI Secretary" data-mn="Эмнэлгийн AI туслах"></h2>
+   <small data-en="On this PC · Appointment assistant" data-mn="Энэ компьютер дээр · Цаг захиалга"></small></div>
+  <button data-action="secClear" data-title="Clear conversation|Яриа арилгах"><i data-i="clear"></i></button>
+  <button data-action="secClose" data-title="Close|Хаах"><i data-i="close"></i></button>
+ </div>
+ <div id="chatLog" role="log" aria-live="polite"></div>
+ <div class="sec-compose">
+  <div id="questions"></div>
+  <form id="promptForm">
+   <input type="text" id="prompt" maxlength="240" autocomplete="off" required>
+   <button type="submit" data-title="Send|Илгээх"><i data-i="arrow"></i></button>
+  </form>
+  <small data-en="Use fictional schedules only. Review every booking before saving." data-mn="Зөвхөн жишээ хуваарь ашиглана уу. Захиалга хадгалахаас өмнө шалгана уу."></small>
+ </div>
+</dialog>
+<dialog id="dialog" aria-labelledby="dialogTitle"></dialog>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>

@@ -21,10 +21,35 @@ test('QR output matches independent Version 3-L samples for IPv4, IPv6 and 53 by
     assert.equal(rows.map(r=>r.reduce((n,b)=>2*n+Number(b),0).toString(16)).join(' '),expected);
   }
 });
-test('no QR for non-phone paths, secret-bearing links or long URLs',()=>{
+test('no QR for private paths, secret-bearing links or long phone URLs',()=>{
   for(const url of ['https://x/phone?code=34343434','https://x/phone#34343434','https://x/phone/123',
     'https://user:pass@localhost/phone','https://'+'a'.repeat(40)+'/phone','javascript:alert(1)',null])assert.equal(matrix(url),null);
   let cleared=false;
   assert.equal(draw('https://x/patient',{replaceChildren:()=>{cleared=true}}),false);
   assert.equal(cleared,true);
+});
+
+const id='BkdQeA_lTj-Us4bXczRwNQ';
+test('certificate symbols match independent Version 3-L and 4-L output',()=>{
+  // qrcode-terminal/vendor/QRCode, error level 1 (L), makeImpl(false,0).
+  const samples=[
+    ['https://192.168.55.102:8843/p/'+id,
+     '1fcc8b7f 10477241 1756175d 174f635d 1742cb5d 104afa41 1fd5557f 1cba00 1df41cc4 393d469 1f790447 1b30aa12 2c28c4b 1f213c69 1364d1cb 1814b9ea 3c1df6b d111c6d 11410c33 d9acfba 14ca3df0 13d117 1fd51b5b 1058cf1a 175599f3 1749fc95 1759c719 105bd94a 1fd0fd1b'],
+    ['https://'+'a'.repeat(45)+'/p/'+id,
+     '1fc20667f 1046abb41 17530115d 174f6665d 174c6665d 1046fbb41 1fd55557f 18cee00 1df2399c4 10bd999c9 3445447b 8ccee2a fd5199c9 10a1799cd 12d584473 1a3edee2a 16d2b99c3 23f099c5 a5d1447b 10b8aee2a a41099c3 905d99c5 12cd0447b 9bb9ee22 16ccb99f0 1c09b1b 1fd0c475f 105caed13 1754d99f2 17451983a 17540453f 1053eef82 1fdc19bd3']
+  ];
+  for(const [url,expected] of samples){
+    const rows=matrix(url);
+    assert.equal(rows.length,url.length>53?33:29);
+    assert.equal(rows.map(r=>r.reduce((n,b)=>2*n+Number(b),0).toString(16)).join(' '),expected);
+  }
+});
+
+test('only canonical public certificate paths fit on cards',()=>{
+  const base='https://lab.example/p/';
+  for(const url of [base,base+id.slice(1),base+id+'a',base+id+'?user=1',base+id+'#secret',
+    base+id+'/',base+id.slice(1)+'%',base+id.slice(1)+'/',base+id.slice(1)+'.',
+    'https://private@lab.example/p/'+id,'https://'+'a'.repeat(46)+'/p/'+id]){
+    assert.equal(matrix(url),null);
+  }
 });

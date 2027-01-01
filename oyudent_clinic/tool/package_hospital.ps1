@@ -16,7 +16,7 @@ Copy-Item -Recurse -LiteralPath "$clinic\build\windows\x64\runner\Release" -Dest
 Copy-Item -Path "$Crt\*.dll" -Destination "$dest\app"
 Copy-Item -Path "$Runtime\*.pyd","$Runtime\*.dll","$Runtime\python.exe","$Runtime\python312.zip","$Runtime\LICENSE.txt" -Destination "$dest\runtime"
 Set-Content -Encoding ASCII -Path "$dest\runtime\python312._pth" -Value @('python312.zip','.')
-foreach ($name in 'desktop.py','hospital.py','doctor_requests.py') {
+foreach ($name in 'desktop.py','hospital.py','doctor_requests.py','passports.py','coordination.py','workforce.py') {
     Copy-Item -LiteralPath "$clinic\server\$name" -Destination "$dest\server"
 }
 Copy-Item -LiteralPath "$clinic\QUICKSTART.md" -Destination "$dest\START-HERE.md"

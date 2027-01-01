@@ -1,0 +1,94 @@
+/* Restoration passport desk */
+.rp-gate,.rp-empty{display:grid;justify-items:start;gap:14px}
+.rp-gate{max-width:600px}
+.rp button{touch-action:manipulation}
+.rp button svg,.rp h3 svg{width:17px;height:17px}
+.rp-scope,.rp-filters,.rp-filters button,.rp-rowhead,.rp h3,.rp-search,.rp-note,.rp-tools{display:flex;align-items:center;gap:10px}
+.rp-scope{margin-bottom:12px}
+.rp-filters{flex-wrap:wrap;margin-bottom:20px;gap:5px}
+.rp-filters button{font-size:13px;font-weight:600;color:var(--muted);padding:8px 12px;border-radius:10px;border:1px solid transparent}
+.rp-filters button b{font-size:11px;border-radius:8px;padding:1px 7px;background:var(--line)}
+.rp-filters button[aria-pressed=true]{color:var(--accent);background:var(--card);border-color:var(--line);box-shadow:0 2px 5px #10263d08}
+.rp-filters button[aria-pressed=true] b{background:var(--tint)}
+.rp-filters button:hover,.rp-row:hover{background:var(--hover)}
+.rp-layout{display:grid;grid-template-columns:minmax(295px, .82fr) minmax(440px,1.3fr);align-items:start;gap:20px}
+.rp-layout .panel{min-width:0;overflow-wrap:anywhere}
+.rp-queue.panel{padding:0;overflow:hidden}
+.rp-search{margin:14px;position:relative}
+.rp-search svg{position:absolute;left:12px;color:var(--muted);width:17px}
+.rp-search input{padding-left:36px;font-size:13px;background:var(--bg)}
+.rp-list{max-height:calc(100vh - 344px);min-height:155px;overflow:auto}
+.rp-row{display:grid;width:100%;gap:4px;font-size:13px;padding:16px 18px;border-top:1px solid var(--line);color:var(--muted);overflow-wrap:anywhere}
+.rp-row:focus-visible{outline-offset:-4px}
+.rp-rowhead{justify-content:space-between;margin-bottom:2px}
+.rp-rowhead strong{color:var(--ink);font-size:15px;letter-spacing:-.025em}
+.rp-row[aria-pressed=true]{background:var(--hover);box-shadow:inset 4px 0 var(--accent)}
+.rp-tag{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;font-size:11px;font-weight:600;border-radius:16px;background:var(--tint);color:var(--accent);flex:none}
+.rp-tag:before{content:"";width:6px;height:6px;background:currentColor;border-radius:50%}
+.rp-tag.wait{color:var(--alert);background:var(--warn)}
+.rp-tag.muted{color:var(--muted);background:var(--bg)}
+.rp-tag.blue{color:#2355a2;background:#e8effe}
+.rp-detail h2{margin-top:4px;font-size:21px}
+.rp-empty{padding:40px 14px;justify-items:center;text-align:center;border-radius:14px;background:var(--bg);margin:18px 0 0}
+.rp-empty>svg{width:32px;height:32px;color:var(--accent)}
+.rp-empty p{max-width:345px}
+.rp-tools{justify-content:center;gap:7px}
+.rp-tools .hbtn{font-size:12px;padding:9px 11px}
+.rp-reach{margin:10px auto;text-align:center;max-width:420px}
+.rp h3{font-size:15px;margin:0;letter-spacing:-.02em;font-weight:600}
+.rp-block{border-top:1px solid var(--line);margin-top:18px;padding-top:17px}
+.rp-block dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:14px 0 0}
+.rp-block dt{color:var(--muted);font-size:12px}
+.rp-block dd{font-size:13px;margin:2px 0 0;white-space:pre-wrap}
+.rp-block details{margin-top:14px}
+.rp-block summary{font-size:13px;color:var(--accent);font-weight:600;cursor:pointer}
+.rp-block p,.rp-review p{margin:10px 0 0;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+.rp-claim,.rp-review{border-radius:12px;background:var(--bg);padding:15px;margin-top:12px;font-size:13px}
+.rp-review{margin:0}
+.rp-claim p,.rp-review p{margin:8px 0 14px;color:var(--ink)}
+.rp-claim p:last-child,.rp-review p:last-child{margin-bottom:0}
+.rp-claim button{margin-top:12px}
+.hmodal.rp-form{width:min(94vw,620px)}
+.hmodal .rp-note,.rp-public{padding:12px 14px;border-radius:10px;font-size:13px;overflow-wrap:anywhere;background:var(--bg)}
+.hmodal .rp-public{background:var(--tint);color:var(--accent)}
+.rp-public small{margin-top:4px;color:inherit}
+.hmodal form label.rp-check{display:flex;align-items:center;gap:10px;color:var(--ink)}
+.hmodal form .rp-check input{min-height:0;width:18px;height:18px;accent-color:var(--accent);margin:0;flex:none}
+.rp-phone iframe{border:1px solid var(--line);width:100%;height:min(71vh,760px);border-radius:14px}
+.rp-phone form{grid-template-columns:minmax(0,1fr)}
+.rp-url{overflow-wrap:anywhere}
+.rp-preview{padding:20px 0 18px;container-type:inline-size}
+.rp-card{display:block;position:relative;isolation:isolate;margin:auto;width:min(100%,385px);aspect-ratio:85.6/54;overflow:hidden;border-radius:1.1em;
+ color:white;background:linear-gradient(116deg,#0b253f 15%,#103d54 67%,#075864);font:500 min(3.63cqw,14px)/1.3 Inter,system-ui,sans-serif;
+ letter-spacing:0;box-shadow:0 10px 20px -8px #0c2d444d;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.rp-card>*{position:absolute;left:6.5%}
+.rp-card .rp-lines{inset:0;width:100%;height:100%;stroke:#74f4e72b;stroke-width:.75;z-index:-1}
+.rp-brand{display:flex;align-items:center;gap:.38em;top:9%;font-weight:700;font-size:1.33em;letter-spacing:-.04em}
+.rp-brand img{width:1.55em;height:1.55em;background:white;padding:.15em;border-radius:.5em}
+.rp-card .rp-title{top:28%;font-size:1.13em;letter-spacing:-.025em;font-weight:600;color:#9bf4e2}
+.rp-type{font-size:1.24em;font-weight:600;top:43%;letter-spacing:-.03em}
+.rp-material{top:54%;font-size:.92em;width:54%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.rp-date{top:66%;font-size:.83em;color:#c7e8f1}
+.rp-card .rp-code{left:auto;right:5.8%;top:21%;width:30%;background:white;border-radius:.65em;overflow:hidden;color:#142941}
+.rp-card .rp-code svg{stroke:none;display:block;width:100%;height:auto;aspect-ratio:1}
+.rp-card .rp-scan{left:auto;right:5.8%;top:71%;width:30%;font-size:.74em;text-align:center;color:#c7e8f1}
+.rp-card-id{bottom:7%;font:500 .91em/1.1 ui-monospace,Consolas,monospace;letter-spacing:.05em}
+#rp-print{display:none}
+@media(max-width:860px){
+ .rp-layout{grid-template-columns:minmax(0,1fr);gap:14px}
+ .rp-list{max-height:216px;min-height:64px}
+ .rp-row{padding:12px 16px}
+ .rp-filters{margin-bottom:12px}
+ .rp-filters button{padding:7px 9px;font-size:12px}
+ .rp-block dl{gap:10px}
+}
+@media print{
+ body:has(#rp-print){background:white!important;margin:0;min-width:0}
+ body:has(#passportDesk)>:not(#rp-print),body:has(#rp-print)>:not(#rp-print){display:none!important}
+ #rp-print{display:block;break-inside:avoid}
+ #rp-print .rp-card{width:85.6mm;height:54mm;font-size:3.1mm;margin:0;box-shadow:none;border:.25mm solid #12314b;background:white;color:#10263d;border-radius:3mm}
+ #rp-print .rp-card .rp-lines{display:none}
+ #rp-print .rp-card .rp-title,#rp-print .rp-scan,#rp-print .rp-date{color:#005a65}
+ #rp-print .rp-card .rp-material{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.1}
+ #rp-print .rp-card .rp-date{top:70%}
+}

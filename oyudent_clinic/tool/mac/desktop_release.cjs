@@ -7,7 +7,8 @@ const {update}=require('./update_rim.cjs');
 const web=path.resolve(__dirname,'../../web');
 const files=[
  'hub/app.js','hub/model.js','hub/start.js','hub/studies.js','hub/studios.js','hub/qr.js',
- 'hub/style.css','hub/ops.js','hub/ops.css',
+ 'hub/style.css','hub/ops.js','hub/ops.css','hub/passports.js','hub/passports.css',
+ 'hub/directory.js','hub/directory.css','hub/launcher.js','hub/launcher.css',
  'jaw/index.html','jaw/rim.html','jaw/rim.css','jaw/rim.js','jaw/rim-geometry.js',
  'jaw/rim-landmarks-worker.js','jaw/rim-launch.js','jaw/rim-profile.png','jaw/rim-front.png',
  'jaw/precision.html','jaw/precision.css','jaw/precision.js','jaw/precision-core.js'

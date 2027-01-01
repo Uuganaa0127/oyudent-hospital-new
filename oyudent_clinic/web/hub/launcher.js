@@ -1,0 +1,102 @@
+/* Each destination appears once in the role-aware bottom dock.
+   Home contains tasks, upcoming visits and live conditions. */
+((root)=>{
+'use strict';
+const glyphs={
+ more:'M5 12h.01m6.99 0h.01m6.99 0h.01M5 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2M19 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2',
+ care:'M14 3a6 6 0 0 0-6 8L3 16a3.5 3.5 0 0 0 5 5l5-5a6 6 0 0 0 8-7l-4 4-5-5 4-4Z M5.8 18.2h.1',
+ supply:'M3 8l9 5 9-5M12 13v9l-9-5V8l9-5 3 1.7M21 12v5l-9 5M7.5 5.5l9 5 M20 2v6m-3-3h6',
+ chairs:'M4 5v6q0 4 4 4h8m-8 0v4m-3 2h12M8 8l3 3h7l3 4M5 4l3 4M16 8V4h4v2',
+ secretary:'M20 14a3 3 0 0 1-3 3H9l-5 4V7a3 3 0 0 1 3-3h6m4-2q0 5-5 5 5 0 5 5 0-5 5-5-5 0-5-5M8 13h3',
+ agenda:'M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5',
+ moveVisit:'M3 12a9 9 0 1 1 3 6.7L3 16m0 5v-5h5M12 7v5l4 2',
+ equipment:'M3 5q0-2 2-2h14q2 0 2 2v13q0 2-2 2H5q-2 0-2-2ZM6 7h9v9H6zM18 7v2m0 4v2M6 20v2m12-2v2',
+ register:'M15 21v-2a6 6 0 0 0-12 0v2M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M19 8v6m-3-3h6',
+ book:'M20 10V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h6M7 2v4m9-4v4M3 9h17m-3 4v8m-4-4h8',
+ flow:'M8 5h12M8 12h8M8 19h3M3 5h.2M3 12h.2M3 19h.2M15 18l2 2 5-6',
+ workforce:'M9 6V4q0-2 2-2h2q2 0 2 2v2M4 6h16q2 0 2 2v11q0 2-2 2H4q-2 0-2-2V8q0-2 2-2ZM2 10q10 6 20 0M12 12v3',
+ shifts:'M12 3a9 9 0 1 0 9 9M12 7v5l3 2M16 4h5v5M21 4l-5 5',
+ billing:'M4 6l13-3v4M20 7H5a2 2 0 0 1 0-4M3 5v14a2 2 0 0 0 2 2h15V7M20 11h-4a3 3 0 0 0 0 6h4M16 14h.1',
+ stock:'M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5V13',
+ lab:'M9 3h6M10 3v6L4 19q-1 2 2 2h12q3 0 2-2L14 9V3M7 14q3-2 5 0t5 0',
+ review:'M3 4h15M3 10h9M3 16h5M15 17l2 2 5-7',
+ back:'M19 12H5m6-6-6 6 6 6',
+ files:'M3 6q0-2 2-2h5l2 3h7q2 0 2 2v9q0 2-2 2H5q-2 0-2-2Z',
+ plans:'M9 4H5v17h14V4h-4M9 2h6v4H9zM9 11h6m-6 5h5'
+};
+function workspace(role,linked,tabs,T,hasEquipment=false,hasCare=false,hasSupply=false,hasFinance=false,hasHR=false){
+ const titles={
+  admin:T('Clinic overview','Эмнэлгийн тойм'),doctor:T('Dentist','Шүдний эмч'),
+  reception:T('Reception','Хүлээн авах'),billing:T('Finance','Санхүү'),
+  stock:T('Inventory','Агуулах'),lab:T('Laboratory','Лаборатори')
+ };
+ const admin=role==='admin',clinical=admin||role==='doctor'&&!!linked,desk=admin||role==='reception';
+ const allowed=clinical||desk||['billing','stock','lab'].includes(role);
+ const names={overview:T('Home','Нүүр')};
+ if(clinical||desk||role==='billing')names.patients=T('All patients','Бүх үйлчлүүлэгч');
+ if(desk||clinical)names.appointments=T('Schedule','Хуваарь');
+ if(clinical)names.studios=T('Dental studios','Шүдний студи');
+ if(clinical||role==='lab')names.passports=T('Passports','Паспорт');
+ const departments={
+  appointments:[T('Patient flow','Үзлэгийн явц'),'flow'],
+  workforce:[T('Staff & pay','Ажилтан, цалин'),'workforce'],
+  shifts:[T('Attendance','Ирц, ээлж'),'shifts'],
+  billing:[T('Payments','Төлбөр'),'billing'],
+  stock:[T('Stock lots','Нөөцийн цуврал'),'stock'],
+  lab:[T('Lab cases','Лабораторийн ажил'),'lab']
+ };
+ const finance=hasFinance&&(admin||role==='billing')&&tabs.includes('billing');
+ if(finance)names.finance=T('Finance','Санхүү');
+ const hr=admin&&hasHR;
+ if(hr)names.hr=T('HR','Хүний нөөц');
+ const own=allowed?tabs.filter(k=>Object.hasOwn(departments,k)&&!(finance&&k==='billing')&&!(hr&&['workforce','shifts'].includes(k))):[];
+ if(own.length)names.operations=own.length===1?departments[own[0]][0]:T('Operations','Үйл ажиллагаа');
+ if(hasEquipment&&(clinical||role==='lab')){
+  names.equipment=T('Equipment','Төхөөрөмж');
+  if(hasCare)names.care=T('Equipment Care','Засвар үйлчилгээ');
+ }
+ if(hasSupply&&own.includes('stock')&&(clinical||role==='stock'))names.supply=T('Smart Supply','Ухаалаг хангамж');
+ if(clinical||desk)names.assistants=T('Shift handover','Ээлж хүлээлцэх');
+ names.settings=T('Settings','Тохиргоо');
+ return {names,departments:own,title:allowed?titles[role]:names.overview,
+  badge:admin?T('Administrator','Удирдлага'):titles[role]||'',
+  navIcon:own.length===1?departments[own[0]][1]:'operations'};
+}
+function dock(model,section,width,{E,T},icon){
+ const keys=Object.keys(model.names);
+ const limit=Math.max(4,Math.floor((width-44)/113));
+ const priority=['overview','patients','appointments','finance','hr','equipment','care','supply','operations'];
+ const compact=keys.length>limit;
+ const primary=compact?Array.from(new Set([...priority.filter(k=>keys.includes(k)),...keys])).slice(0,limit-1):keys;
+ const overflow=keys.filter(k=>!primary.includes(k));
+ const item=k=>{
+  const label=E(model.names[k]),selected=section===k;
+  return '<button type="button" data-do="nav" data-id="'+k+'" title="'+label+'"'+
+   (selected?' aria-current="page"':'')+'>'+icon(k==='operations'?model.navIcon:k==='finance'?'billing':k==='hr'?'workforce':k)+'<span>'+label+'</span></button>';
+ };
+ const more=!overflow.length?'':'<button type="button" id="dockToggle" data-do="more" aria-controls="dockExtra" aria-expanded="false"'+
+  (overflow.includes(section)?' class="has-current"':'')+'>'+icon('more')+'<span>'+T('More','Бусад')+'</span></button>'+
+  '<div id="dockExtra" hidden>'+overflow.map(item).join('')+'</div>';
+ return primary.map(item).join('')+more;
+}
+function home(model,ctx,icon){
+ const {T,E,mn,now,role}=ctx;
+ const today=now.toLocaleDateString(mn?'mn-MN':'en-GB',{weekday:'long',day:'numeric',month:'long'});
+ const action=(key,glyph,label,id='')=>'<button type="button" class="hbtn hero-action" data-do="'+key+'" data-id="'+id+'">'+icon(glyph)+label+'</button>';
+ const desk=role==='admin'||role==='reception';
+ const quick=model.names.appointments?
+  action('new','register',T('Register','Бүртгэх'))+(desk?action('book','book',T('Book visit','Цаг өгөх')):'')+
+  action('chairView','chairs',T('3D chairs','3D сандал'),'map')+action('secretary','secretary',T('AI Secretary','AI нарийн бичиг')):'';
+ const notice=(key,glyph,id)=>'<button type="button" class="condition" data-do="condition" data-id="'+key+'">'+
+  icon(glyph)+'<span id="'+id+'">'+T('Checking…','Шалгаж байна…')+'</span>'+icon('arrow')+'</button>';
+ const services=ctx.equipment||model.names.supply?'<section class="lab-strip" id="labStrip" aria-label="'+T('Service status','Үйлчилгээний төлөв')+'">'+
+  (ctx.equipment?'<div id="labReading">'+T('Checking machines…','Төхөөрөмж шалгаж байна…')+'</div>':'')+
+  (model.names.care?notice('care','care','careCount'):'')+
+  (model.names.supply?notice('supply','supply','supplyCount'):'')+'</section>':'';
+ return '<div class="home-title hospital-hero"><div><p>'+E(today)+'</p><h1>'+E(model.title)+'</h1></div>'+
+  (quick?'<div class="quick-actions">'+quick+'</div>':'')+'</div>'+services;
+}
+const api={workspace,home,glyphs,dock};
+if(typeof module!=='undefined'&&module.exports)module.exports=api;
+else root.OyudentLauncher=api;
+})(globalThis);

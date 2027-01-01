@@ -25,6 +25,44 @@ class DoctorRequests(base.HospitalFixture):
     def revision(self):
         return self.request('GET', 'revision', self.owner)['revision']
 
+    def test_accept_existing_roster_keeps_bookings_and_protects_identity(self):
+        before = self.state()['clinic']
+        original = before['doctors'][0]
+        with self.denied(409):
+            self.invite(doctorId='outside')
+        link = self.invite(doctorId=original['id'])
+        code = link['code']
+        self.assertEqual(self.preview(code)['request']['name'], original['name'])
+        with self.denied(409):
+            self.invite('other', doctorId=original['id'])
+        for invalid in ({'room':'Changed'}, {'name':'Alias'}, {'phone':'1'*41},
+                        {'email':'bad'}, {'doctorId':'outside'}, ['x']):
+            with self.denied(400):
+                self.respond(code, password=self.password, profile=invalid)
+        self.respond(code, password=self.password,
+                     profile={'specialty':'Crown', 'email':'new@example.invalid', 'phone':'8675'})
+        token = self.request('POST','login',body=dict(user='dental-demo',password=self.password))['token']
+        view = self.state(token)
+        self.assertEqual(view['doctorId'], original['id'])
+        self.assertEqual(len(view['clinic']['doctors']), len(before['doctors']))
+        self.assertEqual(view['clinic']['doctors'][0]['phone'], '8675')
+        self.assertEqual(view['clinic']['doctors'][0]['room'], original['room'])
+        self.assertTrue(view['clinic']['visits'])
+        self.assertEqual(view['clinic']['visits'], [v for v in before['visits'] if v['dentist']==original['id']])
+        with self.denied(409):
+            self.invite('other', doctorId=original['id'])
+
+    def test_cancel_releases_roster_and_inbox_confirms_contact(self):
+        doctor = self.user('doctor')
+        link = self.invite(doctorId='d1')['request']
+        self.request('POST', 'doctor-requests/cancel', self.owner, dict(id=link['id']))
+        link = self.invite('doctor-1', doctorId='d1')['request']
+        self.assertFalse(self.state(doctor)['clinic']['visits'])
+        self.request('POST','doctor-requests/respond',doctor,
+                     dict(id=link['id'],decision='approved',profile={'specialty':'Surgery'}))
+        self.assertEqual(self.state(doctor)['doctorId'], 'd1')
+        self.assertEqual(self.state()['doctorRequests'][0]['specialty'], 'Surgery')
+
     def test_new_login_and_roster_entry_created_together_on_approval(self):
         self.request('POST', 'branch', self.owner, {'name': 'West'})
         before = self.state(branch=2)

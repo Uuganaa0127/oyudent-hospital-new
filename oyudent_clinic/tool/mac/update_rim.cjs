@@ -129,7 +129,9 @@ function update({base=source,overlay="overlay",out,verify=false}) {
   const changes=applyOverlay(files,overlay);
   const api=P.resources+"server/hospital.py";
   check(files.has(api),"Missing bundled clinic API");
-  files.set(api,fs.readFileSync(path.resolve(__dirname,"../../server/hospital.py")));
+  for(const script of P.scripts){
+    files.set(P.resources+"server/"+script,fs.readFileSync(path.resolve(__dirname,"../../server",script)));
+  }
   for(const guide of ['HOSPITAL-1.md','RIM-ALIGNMENT.md','OPERATIONS.md','PRECISION.md','MAC-INTEGRATED.md']){
     files.set(P.resources+'docs/'+guide,fs.readFileSync(path.resolve(__dirname,'../../',guide)));
   }

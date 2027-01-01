@@ -6,7 +6,7 @@ const {parseArgs}=require("node:util");
 const M=require("./macho.cjs");
 const {check,be,plist}=M;
 const clinic=path.resolve(__dirname,"../.."),resources=M.base+"Resources/";
-const scripts=["chairs.py","desktop.py","desktop_app.py","doctor_requests.py","hospital.py",
+const scripts=["chairs.py","desktop.py","desktop_app.py","doctor_requests.py","hospital.py","passports.py","certificate.py",
   "phone.html","phone.py","preview.py","stations.py","workforce.py","coordination.py"];
 const guides=["HOSPITAL-1.md","RIM-ALIGNMENT.md","PRECISION.md","OPERATIONS.md","MAC-INTEGRATED.md","WORKFORCE.md","COORDINATION.md","EXCHANGE.md","TAILAN.md",
   "AUTO-SPLINT.md","SMILE.md","HANDCUE.md","PROJECT-CHATS.md"];

@@ -1,0 +1,26 @@
+.tx-sheet{container-type:inline-size;display:grid;gap:16px;min-width:0;color:var(--ink);font-variant-numeric:tabular-nums}
+.tx-sheet .tx-head,.tx-sheet .tx-pair{display:flex;gap:9px 18px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.tx-sheet .tx-head{margin:6px 0 0}
+.tx-sheet .tx-head small{margin:3px 0}
+.tx-sheet .tx-head>label{display:flex;gap:10px;align-items:center;min-width:0}
+.tx-sheet .tx-head input{max-width:188px}
+.tx-sheet .tx-grid,.tx-sheet .tx-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.tx-sheet .tx-fields{align-items:end;gap:10px;margin-top:14px}
+.tx-sheet .tx-panel{min-width:0;padding:clamp(15px,2cqw,22px);background:var(--card);border:1px solid var(--line);border-radius:17px;overflow-wrap:anywhere}
+.tx-sheet .tx-panel h3,.tx-sheet .tx-panel summary{font-size:16px;line-height:1.4;font-weight:650;margin:0;letter-spacing:-.018em}
+.tx-sheet .tx-panel summary{cursor:pointer}
+.tx-sheet .tx-panel summary::marker{color:var(--accent)}
+.tx-sheet .tx-panel>small{margin-top:12px}
+.tx-sheet .tx-panel>label{margin-top:13px}
+.tx-sheet label{display:grid;gap:5px;color:var(--muted);font-size:12px;min-width:0}
+.tx-sheet input,.tx-sheet select{width:100%;max-width:none;font-size:14px;color:var(--ink);background:var(--bg)}
+.tx-sheet input[aria-invalid=true]{outline:2px solid var(--alert)}
+.tx-sheet input:disabled{opacity:.58}
+.tx-sheet .tx-pair{font-size:13px;line-height:1.4;padding:9px 0;color:var(--muted);border-bottom:1px solid var(--line)}
+.tx-sheet .tx-pair b,.tx-sheet output{color:var(--ink);text-align:right;margin-left:auto;font-weight:650}
+.tx-sheet .tx-output{margin-top:11px;border-radius:11px;padding:3px 12px;background:var(--tint)}
+.tx-sheet .tx-output .tx-pair,.tx-sheet .tx-output output{color:var(--accent2)}
+.tx-sheet .tx-output .tx-pair:last-child{border-bottom:none}
+.tx-sheet .tx-flag{background:var(--warn);color:var(--alert);padding:9px 12px;border-radius:10px;font-size:13px;margin-top:10px}
+@container (max-width:750px){.tx-sheet .tx-grid{grid-template-columns:minmax(0,1fr)}}
+@container (max-width:390px){.tx-sheet .tx-fields{grid-template-columns:minmax(0,1fr)}}

@@ -4,9 +4,33 @@
 const M=window.OyudentClinic, ops=window.OyudentOps, studios=window.OyudentStudios, studies=window.OyudentStudies;
 const query=new URLSearchParams(location.search);
 const remote=location.protocol==='https:'||query.has('station')||query.get('chair')==='1';
-const link=M.link(location.protocol==='https:'?location.origin:'http://127.0.0.1:8795');
+const tour=query.get('station')==='tour'&&location.hostname==='127.0.0.1'&&location.protocol==='http:'&&typeof window.oyudentTour==='string';
+const link=M.link(tour||location.protocol==='https:'?location.origin:'http://127.0.0.1:8795');
 let mn=localStorage.getItem('oyudent.language')==='mn', dark=localStorage.getItem('oyudent.dark')==='yes';
 let chosenPhoto=null,rimView='front';
+const launcher=window.OyudentLauncher;
+const tourKey=tour?window.oyudentTour:null;
+const openFinance=tour&&window.oyudentOpenFinance===true;
+const openChairs=tour&&window.oyudentOpenChairs===true;
+delete window.oyudentOpenChairs;
+if(tour){delete window.oyudentTour;delete window.oyudentOpenFinance}
+let hrTab='people',scheduleDoctor='',labMap=false,layoutEditor=null;
+let autoDemo=tour,chairState={},scheduleView='agenda',equipmentFocus,overviewPoll=0;
+function releasePanels(){
+ ++overviewPoll;
+ layoutEditor?.dispose();layoutEditor=null;
+ window.OyudentFloors?.dispose();
+ window.OyudentChairs?.dispose();
+ window.OyudentEquipment?.unmount();
+ window.OyudentCare?.unmount();
+ window.OyudentSupply?.unmount();
+ window.OyudentFinance?.unmount();
+ window.OyudentHR?.unmount();
+}
+function resetPanels(){
+ releasePanels();hrTab='people';scheduleDoctor='';chairState={};scheduleView='agenda';equipmentFocus=undefined;labMap=false;
+}
+let passportView={},directoryState={},department=null,lastScreen='';
 let c,session,meta,rev,raw,section='overview',pid=null,date=M.day(new Date()),tooth=null,filter='',caseName='',tab='timeline',stale=false,busy=false,refreshing=false,epoch=0,lastInput=Date.now();
 const root=document.createElement('div');root.id='desk';
 document.getElementById('loading').replaceWith(root);
@@ -17,10 +41,12 @@ const E=s=>String(s??'').replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt
 const shortDate=v=>new Date(v).toLocaleDateString(mn?'mn-MN':'en-GB',{day:'numeric',month:'short',year:'numeric'});
 const money=v=>Number(v).toLocaleString('en-US')+' ₮';
 const paths={
+ ...launcher.glyphs,
  overview:'M3 3h7v9H3z M14 3h7v5h-7z M3 16h7v5H3z M14 12h7v9h-7z',
  patients:'M15 21v-2a6 6 0 0 0-12 0v2 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M17 4a4 4 0 0 1 0 7 M18 14q4 1 4 7',
  appointments:'M4 5h16v16H4z M8 3v4m8-4v4M4 10h16 M8 14h2m4 0h2m-8 3h2',
  studios:'M12 2 2 7l10 5 10-5z M2 12l10 5 10-5 M2 17l10 5 10-5',
+ passports:'M5 3h12a2 2 0 0 1 2 2v6M5 3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7M7 8h8M7 12h4M17 18a4 4 0 1 0 0-8 4 4 0 0 0 0 8M15 18v4l2-1 2 1v-4',
  operations:'M3 21h18 M5 17v-5m5 5V8m5 9V3m5 14v-7',
  assistants:'M10 3q0 8-8 9 8 1 8 9 1-8 9-9-8-1-9-9 M19 2v6M16 5h6',
  settings:'M4 6h9m4 0h3M4 12h3m4 0h9M4 18h9m4 0h3M13 4v4M8 10v4M14 16v4',
@@ -41,17 +67,17 @@ const opt=(v,label,val)=>'<option value="'+E(v)+'"'+(String(v)===String(val)?' s
 const input=(n,label,val='',attr='required')=>'<label>'+E(label)+'<input name="'+n+'" value="'+E(val)+'" '+attr+'></label>';
 const select=(n,l,options,id='')=>'<label>'+E(l)+'<select '+(id?'id="'+id+'" ':'')+'name="'+n+'" required>'+options+'</select></label>';
 const empty=s=>'<p class="empty">'+E(s)+'</p>';
-const logo='<div class="logo"><img src="brand.svg" width="38" alt="">Oyudent</div>';
+const logo='<div class="logo"><img src="brand.svg" width="38" alt=""><span>Oyudent<small>Hospital</small></span></div>';
 const avatar=p=>'<span class="avatar tone'+p.id%4+'">'+E(p.name.trim().split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase())+'</span>';
 const patient=id=>c.patients.find(p=>p.id===+id);
 const doctor=id=>c.doctors.find(d=>d.id===id)?.name||id;
 const rows=k=>M.table(c,k);
 const own=k=>rows(k).filter(r=>r.patient===pid);
-const clinical=()=>session.role==='admin'||(session.role==='doctor'&&!!meta.doctorId);
+const clinical=()=>session.role==='admin'||(session.role==='doctor'&&!!meta.doctorId&&c.doctors.some(d=>d.id===meta.doctorId));
 const reception=()=>['admin','reception'].includes(session.role);
 const branch=()=>meta.branches.find(b=>b.id===session.branch);
-const names=()=>({overview:T('Overview','Өнөөдөр'),patients:T('Patients','Үйлчлүүлэгчид'),appointments:T('Schedule','Цаг захиалга'),studios:T('Dental studios','Шүдний студи'),operations:T('Operations','Үйл ажиллагаа'),assistants:T('Assistant','Туслах'),settings:T('Settings','Тохиргоо')});
-const pages=()=>Object.keys(names()).filter(k=>!((k==='studios'&&!clinical())||(k==='patients'&&session.role==='stock')||(['appointments','overview','assistants'].includes(k)&&!(clinical()||reception()))));
+const workspace=()=>launcher.workspace(session.role,clinical(),ops.tabsFor({clinic:c,role:session.role,doctorId:meta.doctorId,branch:branch()}),T,equipment(),care(),supply(),finance(),hr());
+const pages=()=>Object.keys(workspace().names);
 function notice(s){
  let n=$('feedback');if(!n){n=document.createElement('div');n.id='feedback';n.setAttribute('role','status');document.body.append(n)}
  clearTimeout(notice.timer);n.textContent=s;notice.timer=setTimeout(()=>n.remove(),4700);
@@ -67,12 +93,152 @@ function modal(title,content,ok,submit){
   try{await submit(Object.fromEntries(new FormData(form)),form);d.close()}catch(ex){error(ex)}finally{ok.disabled=false}};
  document.body.append(d);d.showModal();return d;
 }
+const equipment=()=>!!(remote&&session&&meta?.equipmentAvailable&&window.OyudentEquipment&&(clinical()||session.role==='lab'));
+const care=()=>!!(equipment()&&meta.careAvailable&&window.OyudentCare);
+const supply=()=>!!(remote&&session&&meta?.supplyAvailable&&window.OyudentSupply&&(clinical()||session.role==='stock'));
+const finance=()=>!!(remote&&session&&meta?.financeAvailable&&window.OyudentFinance&&canBill());
+const hr=()=>!!(remote&&session?.role==='admin'&&meta?.hrAvailable&&window.OyudentHR&&window.OyudentDoctors);
+async function serviceRequest(owner,branchId,page,body){
+ const check=()=>{
+  if(!session||owner!==session||section!==page||branchId!==session.branch||($('branch')&&+$('branch').value!==branchId)||
+     !(page==='care'?care():page==='finance'?finance():page==='hr'?hr():supply()))throw Error(T('Reopen the current workspace.','Одоогийн хэсгийг дахин нээнэ үү.'));
+ };
+ check();
+ if(body&&busy)throw Object.assign(Error(T('Wait for the previous save.','Өмнөх бүртгэлийг хадгалж байна.')),{status:409});
+ if(body)busy=true;
+ try{
+  const data=body?await link.api(page,'POST',body):await link.api(page);
+  check();
+  if(page==='care')return data;
+  // A receipt commits to the same stock ledger as the chart and Operations.
+  // Refresh reads only. Never replay an order action after a failed response.
+  if(data.revision!==rev||stale){
+   const state=await link.api('state');
+   check();ingest(state);syncLabel();
+  }
+   if(page==='hr')return data;
+   if(page==='finance')return {...data,invoices:rows('invoices'),payments:rows('payments')};
+   return {...data,stock:rows('stock'),usage:rows('usage')};
+ }finally{if(body)busy=false}
+}
+function equipmentRequest(owner,branchId,body){
+ if(!equipment()||owner!==session||branchId!==session.branch||$('branch')&&+$('branch').value!==branchId)
+  throw Error(T('Workspace changed. Reopen Equipment.','Салбар солигдлоо. Төхөөрөмжийг дахин нээнэ үү.'));
+ return body?link.api('equipment','POST',body):link.api('equipment');
+}
+const machineId=id=>typeof id==='string'&&/^(mill|printer|furnace|other)(?:-[1-9][0-9]*)?$/.test(id);
+let pollingHome=-1;
+function renderReadings(devices){
+ const node=$('labReading');
+ if(!node)return;
+ const labels={mill:T('Mill','Фрезер'),printer:T('3D printer','3D хэвлэгч'),furnace:T('Furnace','Зуух')};
+ const phases={idle:T('Ready','Бэлэн'),running:T('Running','Ажиллаж байна'),paused:T('Paused','Түр зогссон'),fault:T('Fault','Алдаа'),offline:T('Offline','Холболтгүй'),complete:T('Complete','Дууссан')};
+ const html=devices.filter(d=>machineId(d.id)).map(d=>{
+  const p=Math.max(0,Math.min(100,Math.round(d.progress)||0)),live=d.status==='running';
+  const status=phases[d.status]||phases.offline;
+  const name=d.name||d.machine?.name||labels[d.id]||d.id;
+  return '<button type="button" class="lab-reading" data-do="focusLab" title="'+E(name)+'" data-id="'+E(d.id)+'" data-state="'+E(d.status)+'">'+
+    '<span class="lamp"></span><span><b>'+E(name)+'</b><small>'+((d.mode||d.machine?.mode)==='simulation'?T('Demo · ','Демо · '):'')+E(status)+(live?' '+p+'%':'')+'</small></span>'+
+    (live?'<span class="inline-progress"><i style="width:'+p+'%"></i></span>':'')+'</button>';
+ }).join('');
+ if(node.dataset.last!==html){node.innerHTML=html;node.dataset.last=html}
+}
+function updateCondition(id,summary,attention){
+ const node=$(id);
+ if(node){node.dataset.due=attention?'yes':'no';node.textContent=summary}
+}
+async function homeStatus(){
+ if(!session||section!=='overview'||document.hidden||pollingHome===overviewPoll||(!equipment()&&!supply()))return;
+ const generation=overviewPoll,site=session.branch,owner=session;
+ const current=()=>session===owner&&site===session.branch&&section==='overview'&&generation===overviewPoll;
+ pollingHome=generation;
+ try{
+  if(!meta.overviewAvailable){
+   // Workstations can still open older installations during a host upgrade.
+   const [machines,plans,orders]=await Promise.all([equipment()?equipmentRequest(owner,site):null,care()?link.api('care'):null,supply()?link.api('supply'):null]);
+   if(!current())return;
+   if(machines)renderReadings(machines.devices);
+   if(plans)showCare(plans.devices.flatMap(d=>d.plans).filter(p=>['due','overdue'].includes(p.due)).length,
+    plans.devices.flatMap(d=>d.issues).filter(i=>i.status==='open').length);
+   if(orders)showSupply(ops.inventory(rows('stock'),rows('usage'),M.day(new Date())).low,
+    orders.orders.filter(o=>['requested','approved','ordered','partial'].includes(o.status)).length);
+   return;
+  }
+  const result=await link.api('overview');
+  if(!current())return;
+  if(result.devices)renderReadings(result.devices);
+  if(result.care)showCare(result.care.due,result.care.issues);
+  if(result.supply)showSupply(result.supply.low,result.supply.orders);
+  if((result.revision!==rev||stale)&&!editing())await refresh(true);
+ }catch(ex){
+  if(!current())return;
+  if(ex.status===401)return lock();
+  const message=T('Status unavailable','Төлөв авах боломжгүй');
+  if($('labReading')){$('labReading').textContent=message;delete $('labReading').dataset.last}
+  for(const id of ['careCount','supplyCount'])updateCondition(id,message,false);
+ }finally{if(pollingHome===generation)pollingHome=-1}
+}
+function showCare(due,issues){
+ const values=[due?T(due+' service'+(due===1?'':'s')+' due','Хугацаа болсон '+due):'',
+  issues?T(issues+' issue'+(issues===1?'':'s'),'Асуудал '+issues):''].filter(Boolean);
+ updateCondition('careCount',values.join(' · ')||T('Service up to date','Үйлчилгээ хэвийн'),due||issues);
+}
+function showSupply(low,orders){
+ const values=[low?T(low+' low on stock','Нөөц бага '+low):'',orders?T(orders+' open order'+(orders===1?'':'s'),'Захиалга '+orders):''].filter(Boolean);
+ updateCondition('supplyCount',values.join(' · ')||T('Stock above minimum','Нөөц хангалттай'),low);
+}
+setInterval(homeStatus,6000);
+async function updateFloor(owner,site,screen,body){
+ const here=()=>session===owner&&session?.branch===site&&section===screen;
+ if(!here()||busy||refreshing)throw Error(T('Wait for the current update and retry.','Шинэчлэл дууссаны дараа дахин оролдоно уу.'));
+ busy=true;
+ try{
+  await link.api('floorplans','POST',{...body,revision:rev});
+  if(!here())return;
+  stale=true;
+  const next=await link.api('state');
+  if(!here())return;
+  ingest(next);render();
+  notice(body.action==='presence'?T('Chair status updated','Сандлын төлөв шинэчлэгдлээ'):T('Floor plan saved','Зураглал хадгалагдлаа'));
+ }catch(ex){
+  if(ex.status===409){stale=true;syncLabel()}
+  if(ex.status===401)lock();
+  throw ex;
+ }finally{busy=false}
+}
+function editFloor(layout,devices=[]){
+ if(session.role!=='admin'||!window.OyudentLayoutEditor||busy)return;
+ const view=$('workspace'),owner=session,site=session.branch,screen=section;
+ const here=()=>session===owner&&session?.branch===site&&section===screen;
+ releasePanels();view.replaceChildren();
+ const host=document.createElement('div');view.append(host);
+ const back=()=>{if(here()&&!busy)render()};
+ layoutEditor=window.OyudentLayoutEditor.mount(host,{layout:JSON.parse(JSON.stringify(layout)),devices,
+  doctors:c.doctors,T,E,mn,onSave:data=>updateFloor(owner,site,screen,{action:'save',layout:data}),
+  onClose:back,openEquipment:()=>{if(here()&&!busy){labMap=false;go('equipment')}}});
+ window.scrollTo?.(0,0);
+}
+async function canLeaveLayout(){
+ return !layoutEditor?.dirty()||await askUser(T('Discard unsaved layout changes?','Хадгалаагүй зураглалын өөрчлөлтийг цуцлах уу?'));
+}
 function context(){
  const owner=session,branchId=session.branch,chartId=pid,group=caseName;
  const active=()=>!!session&&session===owner&&session.branch===branchId&&pid===chartId&&caseName===group&&clinical();
  const sign=(data,files)=>saveStudy(data,files,active);
- return {sign,active,touch:()=>{lastInput=Date.now()},scope:session,clinic:c,role:session.role,doctorId:meta.doctorId,branch:branch(),branches:meta.branches,mn,now:new Date(),actor:session.user,
- openPatient,openSection:go,ask:showBrief,commit,commitMany,api:link.api,remote,modal,E,T,notice,error,patient:patient(pid),rows};
+ const here=()=>owner===session&&session.branch===branchId&&!busy;
+ const machine=(page,id)=>{if(here()&&machineId(id)){equipmentFocus=id;labMap=false;go(page)}};
+ const screen=section;
+ return {equipment:equipment(),equipmentFocus,equipmentRequest:body=>equipmentRequest(owner,branchId,body),
+  floors:meta.floors,editFloor:owner.role==='admin'&&meta.floors?editFloor:undefined,
+  setPresence:(id,status)=>updateFloor(owner,branchId,screen,{action:'presence',id,status}),
+  openLabMap:meta.floors&&Object.hasOwn(meta.floors,'lab')&&equipment()?()=>{if(here()){labMap=true;go('equipment')}}:undefined,
+  showEquipment:()=>{if(here()){labMap=false;go('equipment')}},
+  hasSupply:supply(),supplyRequest:body=>serviceRequest(owner,branchId,'supply',body),
+  careRequest:body=>serviceRequest(owner,branchId,'care',body),
+  openCare:care()?id=>machine('care',id):undefined,openMachine:id=>machine('equipment',id),
+  openStock:supply()?()=>{if(here()){department={tab:'stock',flag:false};go('operations')}}:undefined,
+  onChairDay:day=>{if(session===owner&&session.branch===branchId)date=day},sign,active,touch:()=>{lastInput=Date.now()},scope:session,clinic:c,role:session.role,doctorId:meta.doctorId,branch:branch(),branches:meta.branches,mn,now:new Date(),actor:session.user,
+ openPatient:pages().includes('patients')?openPatient:undefined,openSection:go,openPassports:pages().includes('passports')?openPassports:undefined,ask:showBrief,commit,commitMany,api:link.api,remote,modal,E,T,notice,error,patient:patient(pid),rows};
 }
 async function saveStudy(data,files,active){
  const check=()=>{
@@ -169,7 +335,7 @@ async function commitMany(changes){
  finally{busy=false}
 }
 const commit=(k,rows)=>commitMany({[k]:rows});
-function editing(){return !!document.querySelector('dialog[open],input:focus,select:focus,textarea:focus')||!!document.querySelector('#ops form')}
+function editing(){return !!layoutEditor||!!document.querySelector('dialog[open],input:focus,select:focus,textarea:focus')||!!document.querySelector('#ops form,[data-invite-busy]')}
 async function refresh(manual=false,id=null){
  if(id&&refreshing){$('branch').value=session.branch;return}
  if(!session||busy||refreshing||(!manual&&editing()))return;
@@ -183,57 +349,275 @@ async function refresh(manual=false,id=null){
   if(!manual&&editing()){stale=true;return}
   if(remote){ingest(state);if(id)session.branch=id}
   else {const data=localStorage.getItem(M.key);c=M.decode(data);raw=data;stale=false;epoch++}
-  if(id){pid=null;chosenPhoto=null;rimView='front';caseName='';tooth=null;filter='';section='overview'}
+  if(id){resetPanels();pid=null;chosenPhoto=null;rimView='front';caseName='';tooth=null;filter='';passportView={};directoryState={};department=null;date=M.day(new Date());section='overview'}
   render();
  }catch(e){if(id){link.use(prev);if($('branch'))$('branch').value=prev}stale=true;if(manual||e.status===401)error(e)}
  finally{refreshing=false;if(id)busy=false;syncLabel()}
 }
 function classic(){sessionStorage.setItem('oyudent.classic','yes');location.reload()}
 function lock(toClassic=false){
+ resetPanels();
+ passportView={};directoryState={};department=null;lastScreen='';date=M.day(new Date());
  epoch++;chosenPhoto=null;rimView='front';session=null;c=null;meta=null;pid=null;filter='';caseName='';tooth=null;stale=false;section='overview';
  document.querySelectorAll('dialog,#feedback').forEach(d=>{if(d.open)d.close();d.remove()});root.replaceChildren();
  if(remote)link.logout().catch(()=>{}).finally(()=>toClassic?classic():login());else if(toClassic)classic();else location.reload();
 }
 function appearance(){document.documentElement.lang=mn?'mn':'en';document.body.dataset.theme=dark?'dark':'light'}
-async function login(){
+function doctorAccess(){
+ if(session||!window.OyudentDoctors)return;
+ root.innerHTML='<main class="content"><div id="doctorJoin" style="max-width:740px;margin:4vh auto"></div></main>';
+ const target=$('doctorJoin');
+ window.OyudentDoctors.join(target,{T,E,mn,api:link.api,tour,onClose:user=>{
+  if(target.isConnected&&!session)login(user||'');
+ }});
+}
+async function login(username=null){
  appearance();
- root.innerHTML='<main class="signin"><div class="panel">'+logo+'<h1>'+T('Clinic workspace','Эмнэлгийн систем')+'</h1><p id="signinError" role="alert">'+T('Connecting…','Холбогдож байна…')+'</p><form id="login"></form><div class="hrow">'+btn('classic',T('All Flutter apps','Бүх апп'),'quiet','classic')+btn('language',mn?'English':'Монгол','quiet')+'</div></div></main>';
+ root.innerHTML='<main class="signin"><div class="entry panel"><div class="entry-art">'+logo+
+  '<img class="scene-logo" src="hub/clinic.png" alt=""><p>'+T('One clinic. One schedule.','Нэг эмнэлэг. Нэг хуваарь.')+'</p></div>'+
+  '<div class="entry-main"><div class="hrow"><h1>'+(tour&&username===null?T('Choose a demo role','Туршилтын эрх сонгох'):T('Sign in','Нэвтрэх'))+'</h1>'+btn('language',mn?'English':'Монгол','quiet')+'</div>'+
+  '<p id="signinError" role="status">'+T('Connecting…','Холбогдож байна…')+'</p><form id="login"></form>'+
+  (window.OyudentDoctors?btn('doctorAccess',T('Join with code','Кодоор нэгдэх'),'quiet','workforce'):'')+
+  (tour?btn(username===null?'doctorLogin':'retry',username===null?T('Doctor sign in','Эмчээр нэвтрэх'):T('Demo roles','Туршилтын эрх'),'quiet'):btn('classic',T('Patient portal','Үйлчлүүлэгчийн портал'),'quiet','classic'))+'</div></div></main>';
  try{
-  const {setup}=await link.api('status');if(!$('login'))return;
+  if(tour&&username===null){
+ const roles={preview:T('Administrator','Удирдлага'),reception:T('Reception','Хүлээн авах'),dentist:T('Dentist','Шүдний эмч'),lab:T('Laboratory','Лаборатори'),billing:T('Finance','Санхүү'),stock:T('Inventory','Агуулах')};
+   const icons={preview:'overview',reception:'patients',dentist:'tooth',lab:'lab',billing:'billing',stock:'stock'};
+   const form=$('login');
+   $('signinError').textContent=T('Sample clinic · Fictional records only','Туршилтын эмнэлэг · Зөвхөн зохиомол мэдээлэл');
+   form.className='tour-grid';
+   form.innerHTML=Object.entries(roles).map(([id,name])=>btn('tourRole',name,'',icons[id],id)).join('');
+   const enter=async id=>{
+    if(busy||!Object.hasOwn(roles,id))return;
+    busy=true;form.querySelectorAll('button').forEach(b=>b.disabled=true);
+    try{
+     const actor=await link.login(false,id,tourKey);
+     const state=await link.api('state');
+     session=actor;ingest(state);lastInput=Date.now();render();
+    }catch(ex){error(ex)}
+    finally{busy=false;form.querySelectorAll('button').forEach(b=>b.disabled=false)}
+   };
+   form.onclick=e=>{const choice=e.target.closest('[data-do=tourRole]');if(choice)enter(choice.dataset.id)};
+   if(autoDemo){autoDemo=false;if(openFinance)section='finance';if(openChairs){section='appointments';scheduleView='map'}await enter('preview')}
+   return;
+  }
+  const {setup}=tour?{setup:false}:await link.api('status');if(!$('login'))return;
   $('signinError').textContent=setup?T('Create the administrator on the main computer. Use fictional data only.','Үндсэн компьютерт админ үүсгэнэ. Зөвхөн туршилтын мэдээлэл ашиглана уу.'):T('Sign in with your clinic account. Evaluation only.','Эмнэлгийн эрхээр нэвтэрнэ үү. Туршилтын хувилбар.');
-  $('login').innerHTML=input('user',T('Username','Нэвтрэх нэр'),'','required autocomplete="username"')+input('password',T('Password','Нууц үг'),'','type="password" required autocomplete="'+(setup?'new':'current')+'-password"')+'<button class="hbtn primary">'+(setup?T('Set up clinic','Эмнэлэг үүсгэх'):T('Sign in','Нэвтрэх'))+'</button>';
+  $('login').innerHTML=input('user',T('Username','Нэвтрэх нэр'),username||'','required autocomplete="username"')+input('password',T('Password','Нууц үг'),'','type="password" required autocomplete="'+(setup?'new':'current')+'-password"')+'<button class="hbtn primary">'+(setup?T('Set up clinic','Эмнэлэг үүсгэх'):T('Sign in','Нэвтрэх'))+'</button>';
   $('login').onsubmit=async ev=>{
    ev.preventDefault();const form=ev.target,button=form.querySelector('button');button.disabled=true;
    try{
     const actor=await link.login(setup,form.user.value.trim(),form.password.value);form.password.value='';
     const state=await link.api('state');
-    if(actor.role==='patient'||(actor.role==='doctor'&&!state.doctorId)){await link.logout();throw Error(T('Open All Flutter apps to use the patient portal or finish doctor approval.','Бүх апп хэсгээс өвчтөний портал эсвэл эмчийн зөвшөөрлийг нээнэ үү.'))}
-    session=actor;ingest(state);lastInput=Date.now();render();
+    if(actor.role==='patient'||(actor.role==='doctor'&&!state.doctorId&&!window.OyudentDoctors)){await link.logout();throw Error(T('Open All Flutter apps to use the patient portal or finish doctor approval.','Бүх апп хэсгээс өвчтөний портал эсвэл эмчийн зөвшөөрлийг нээнэ үү.'))}
+    session=actor;ingest(state);lastInput=Date.now();
+    if(query.get('station')==='passports'&&pages().includes('passports'))section='passports';
+    render();
    }catch(ex){error(ex)}finally{button.disabled=false}
   };
  }catch(ex){error(ex);$('login').innerHTML=btn('retry',T('Reconnect','Дахин холбогдох'))}
 }
-function go(k){if(!pages().includes(k))return;section=k;if(k==='patients')pid=null;render()}
-function openPatient(id){if(!patient(id))return;chosenPhoto=null;rimView='front';pid=+id;section='patients';filter='';tooth=null;tab='timeline';caseName=own('files').slice(-1)[0]?.case||'Baseline';render()}
+function chairView(kind,ask=false){
+ if(!pages().includes('appointments'))return;
+ scheduleView=kind==='map'?'map':'agenda';
+ chairState.openSecretary=ask;
+ go('appointments');
+}
+function doctorContext(host){
+ const owner=session,site=session.branch;
+ const valid=()=>owner===session&&session.branch===site&&host.isConnected;
+ return {...context(),tour,accounts:meta.accounts,doctorRequests:meta.doctorRequests,user:owner.user,
+  api:async (...args)=>{
+   if(!valid()||busy)throw Error(T('Reopen the invitation.','Урилгыг дахин нээнэ үү.'));
+   busy=true;
+   try{return await link.api(...args)}finally{busy=false}
+  },
+  onClose:()=>{if(valid())owner.role==='doctor'?lock():go('overview')},
+  onChanged:()=>{if(valid())return refresh(true)},
+  openBookings:id=>{
+   if(!valid()||!c.doctors.some(d=>d.id===id))return;
+   scheduleDoctor=id;scheduleView='agenda';
+   const today=M.day(new Date());
+   const next=c.visits.filter(v=>v.dentist===id&&v.stage!=='cancelled'&&M.day(new Date(v.start))>=today)
+    .sort((a,b)=>Date.parse(a.start)-Date.parse(b.start))[0];
+   date=next?M.day(new Date(next.start)):today;go('appointments');
+  }
+ };
+}
+function staffWorkspace(view){
+ const owner=session,site=session.branch;
+ const current=()=>owner===session&&owner.branch===site&&section==='hr'&&view.isConnected;
+ const legacy=(host,key)=>{
+  if(!current())return;
+  const panel=document.createElement('div');panel.id='ops';host.replaceChildren(panel);
+  ops.render(panel,{...context(),hrOnly:key},{tab:key});
+ };
+ window.OyudentHR.mount({...context(),hrTab,onHRTab:key=>{if(current())hrTab=key},
+  hrRequest:body=>serviceRequest(owner,site,'hr',body),
+  renderWorkforce:host=>legacy(host,'workforce'),renderShifts:host=>legacy(host,'shifts'),
+  renderDoctors:(host,startInvite=false)=>{if(current())window.OyudentDoctors.render(host,{...doctorContext(host),startInvite})}
+ },view);
+}
+function appointmentWorkspace(view){
+ const owner=session,branchId=session.branch;
+ const map=scheduleView==='map'&&!!window.OyudentChairs;
+ const selectors='<div class="schedule-tabs" role="group" aria-label="'+T('Schedule view','Харагдац')+'">'+
+  btn('chairView',T('Agenda','Жагсаалт'),map?'':'selected','agenda','agenda')+
+  btn('chairView',T('3D chairs','3D сандал'),map?'selected':'','chairs','map')+'</div>';
+ view.innerHTML='<div class="day-tools">'+selectors+'<div class="actions">'+
+  btn('secretary',T('AI Secretary','AI нарийн бичиг'),'secretary-link','secretary')+
+  (map?'':booking())+'</div></div>'+(map?'<div id="chairDesk"></div>':schedule(false));
+ if(!map){
+  const picker=$('scheduleDoctor');
+  if(picker)picker.onchange=()=>{scheduleDoctor=picker.value;render()};
+  return;
+ }
+ chairState.day=date;
+ window.OyudentChairs.render($('chairDesk'),context(),chairState,proposal=>{
+  if(owner!==session||section!=='appointments'||branchId!==session.branch||!reception()||busy)return;
+  date=proposal.day;book(null,proposal);
+ });
+}
+function go(k){
+ if(!pages().includes(k))return;
+ if(k==='overview'||k==='patients'&&!pid)directoryState={};
+ section=k;pid=null;caseName='';chosenPhoto=null;tooth=null;
+ if(k==='passports')passportView={};
+ render();
+}
+function openPassports(focus){
+ if(!pages().includes('passports'))return;
+ passportView={...focus};pid=null;section='passports';render();
+}
+function openPatient(id,initialTab='timeline'){
+ if(!pages().includes('patients')||!patient(id))return;
+ chosenPhoto=null;rimView='front';pid=+id;section='patients';filter='';tooth=null;tab=initialTab==='plans'&&canBill()?'plans':'timeline';
+ caseName=own('files').slice(-1)[0]?.case||'Baseline';render();
+}
+function directory(view){
+ const ctx=context();
+ const current=()=>!busy&&ctx.scope===session&&ctx.branch.id===session.branch;
+ window.OyudentDirectory.render(view,{...ctx,
+  register:()=>{if(current()&&(reception()||clinical()))register()},
+  book:id=>{if(current()&&reception()&&patient(id))book(id)},
+  arrive:id=>{if(current()&&reception())return transition('arrive',id)}
+ },directoryState);
+}
+function dockMarkup(model){
+ return launcher.dock(model,section,window.innerWidth||1600,{E,T},icon);
+}
+function moreMenu(open){
+ const control=$('dockToggle'),extra=$('dockExtra');
+ if(!control||!extra)return;
+ extra.hidden=!open;control.setAttribute('aria-expanded',String(open));
+}
+document.addEventListener('click',ev=>{if(!ev.target.closest?.('#mainDock'))moreMenu(false)});
+document.addEventListener('keydown',ev=>{
+ if(ev.key==='Escape'&&$('dockExtra')&&!$('dockExtra').hidden){moreMenu(false);$('dockToggle')?.focus()}
+});
+let resizeTimer;
+window.addEventListener('resize',()=>{
+ clearTimeout(resizeTimer);
+ resizeTimer=setTimeout(()=>{if(session&&$('mainDock'))$('mainDock').innerHTML=dockMarkup(workspace())},100);
+});
+function roleOverview(){
+ const m=ops.model(context()),role=session.role;
+ let stats=[],items=[];
+ if(role==='stock'&&m.stock){
+  const {stock:s}=m;
+  stats=[[T('Materials','Материал'),s.rows.length,'stock'],[T('At minimum or below','Доод хэмжээнд хүрсэн'),s.low,'supply'],
+    [T('Expiring soon','Дуусах дөхсөн'),s.soon,'time'],[T('Expired lots','Хугацаа дууссан'),s.expired,'review']];
+  items=s.rows.filter(g=>g.review).map(g=>[g.material,g.usable+' '+g.unit,T('Minimum ','Доод хэмжээ ')+g.min]);
+ }else if(role==='lab'&&m.lab){
+  const open=m.lab.filter(x=>x.active);
+  stats=[[T('Open cases','Нээлттэй ажил'),open.length,'lab'],[T('Due today','Өнөөдөр'),open.filter(x=>x.r.due===m.today).length,'time'],
+    [T('Overdue','Хоцорсон'),open.filter(x=>x.late).length,'review'],[T('Received','Хүлээж авсан'),open.filter(x=>x.r.stage==='Received').length,'flow']];
+  items=open.map(({r})=>['#'+r.id+' · '+r.work,r.stage,r.due]);
+ }else if(role==='billing'&&m.billing){
+  const b=m.billing;
+  stats=[[T('Invoiced','Нэхэмжилсэн'),money(b.invoiced),'billing'],[T('Collected','Төлсөн'),money(b.collected),'flow'],
+    [T('Outstanding','Үлдэгдэл'),money(b.outstanding),'time'],[T('Past due','Хоцорсон'),money(b.overdue),'review']];
+  items=b.rows.filter(x=>x.late||x.dueNow).map(x=>['#'+x.r.id,money(x.balance),x.next]);
+ }else return '';
+ return '<div class="metrics">'+stats.map(([name,n,i],j)=>'<div class="panel"><span class="tile tone'+j+'">'+icon(i)+'</span><div><small>'+name+'</small><strong>'+E(n)+'</strong></div></div>').join('')+'</div>'+
+ '<section class="panel work-list"><div class="hrow"><h2>'+T('Needs attention','Анхаарах зүйл')+'</h2>'+btn('priority',T('Review','Шалгах'),'mini','arrow',role)+'</div>'+
+ (items.slice(0,8).map(([name,value,due])=>'<div class="work-row"><strong>'+E(name)+'</strong><span>'+E(value)+'</span><small>'+E(due)+'</small></div>').join('')||empty(T('Nothing to review today.','Өнөөдөр шалгах зүйлгүй.')))+'</section>';
+}
 function render(){
  if(!session)return;
- appearance();if(!pages().includes(section))section='operations';
- const labels=names(),br=branch();
- root.innerHTML='<aside class="rail">'+logo+'<nav>'+pages().map(k=>btn('nav',labels[k],section===k?'current':'',k,k)).join('')+'</nav><div class="railfoot">'+btn('classic',T('All Flutter apps','Бүх апп'),'','classic')+'<small>HOSPITAL &nbsp; 1.0.1</small></div></aside>'+
- '<div class="surface"><header class="htop"><strong>'+labels[section]+'</strong>'+(session.role!=='stock'?btn('find',T('Find a patient   ⌘ K','Үйлчлүүлэгч хайх   ⌘ K'),'searchbar','search'):'')+
+ releasePanels();
+ appearance();
+ const model=workspace(),labels=model.names,br=branch();
+ if(!Object.hasOwn(labels,section)){section='overview';pid=null}
+ const route=[session.branch,section,pid,section==='patients'&&pid?tab:''].join('/');
+ const enter=lastScreen!==route;
+ lastScreen=route;
+ const profile='<div class="role-line"><span class="initial">'+E(Array.from(session.user)[0].toUpperCase())+'</span><div><b>'+E(session.user)+'</b><small>'+E(model.badge)+'</small></div></div>';
+ const search=labels.patients?'<button type="button" data-do="find" class="hbtn searchbar" aria-label="'+T('Find a patient','Үйлчлүүлэгч хайх')+'">'+icon('search')+'<span>'+T('Find a patient','Үйлчлүүлэгч хайх')+'</span><kbd>'+(/Mac/.test(navigator.platform)?'⌘ K':'Ctrl K')+'</kbd></button>':'';
+ root.innerHTML='<div class="surface"><header class="htop">'+logo+search+
+ (tour?'<button type="button" class="tour-role" data-do="signout" title="'+T('Switch demo role','Туршилтын эрх солих')+'">'+icon('patients')+E(model.badge)+'</button>':profile)+
  '<div class="tools">'+(meta.branches.length>1?'<select id="branch" aria-label="Clinic">'+meta.branches.map(b=>opt(b.id,b.name,br.id)).join('')+'</select>':'<b class="branch">'+E(br.name)+'</b>')+
- '<button type="button" id="sync" data-do="refresh"></button>'+btn('language',mn?'EN':'MN','quiet')+btn('dark',T('Appearance','Өнгө'),'square','moon')+(remote?btn('signout',T('Sign out','Гарах'),'square','logout'):'')+'</div></header>'+
- '<main class="content" id="workspace"></main></div>';
+ '<button type="button" id="sync" data-do="refresh"></button>'+btn('language',mn?'EN':'MN','quiet')+btn('dark',T('Appearance','Өнгө'),'square','moon')+(remote&&!tour?btn('signout',T('Sign out','Гарах'),'square','logout'):'')+'</div></header>'+
+ '<main class="content" id="workspace"></main></div>'+
+ '<nav id="mainDock" aria-label="'+T('Main menu','Үндсэн цэс')+'">'+dockMarkup(model)+'</nav>';
  syncLabel();
- if($('branch'))$('branch').onchange=e=>refresh(true,+e.target.value);
+ if($('branch'))$('branch').onchange=async e=>{
+  if(busy||!await canLeaveLayout()){e.target.value=session.branch;return}
+  refresh(true,+e.target.value);
+ };
  const view=$('workspace');
- if(section==='operations'){view.innerHTML='<div id="ops"></div>';ops.render($('ops'),context())}
+ if(enter){
+  view.className+=' screen-enter'+(section==='overview'?' home-enter':'');
+  window.scrollTo?.(0,0);
+
+ }
+ if(session.role==='doctor'&&!clinical()&&window.OyudentDoctors){
+  window.OyudentDoctors.inbox(view,doctorContext(view));
+ }
+ else if(section==='overview'){
+  view.innerHTML=launcher.home(model,context(),icon)+'<div class="home-detail" id="today">'+
+   (clinical()||reception()?schedule(true):roleOverview())+'</div>';
+  homeStatus();
+ }
+ else if(section==='equipment'&&equipment()){
+  if(labMap&&window.OyudentFloors)window.OyudentFloors.lab(context(),view);
+  else window.OyudentEquipment.mount(context(),view);
+ }
+ else if(section==='care'&&care())window.OyudentCare.mount(context(),view);
+ else if(section==='supply'&&supply())window.OyudentSupply.mount(context(),view);
+ else if(section==='hr'&&hr())staffWorkspace(view);
+ else if(section==='finance'&&finance()){
+  const ctx=context(),owner=session,site=session.branch,review=department?.tab==='billing';
+  department=null;
+  const valid=()=>session===owner&&session.branch===site&&section==='finance'&&view.isConnected&&finance();
+  const lookup=async (key,body)=>{
+   if(!valid()||owner.role!=='admin')throw Error('Reopen Finance.');
+   const result=await link.api(key,body?'POST':'GET',body);
+   if(!valid())throw Error('Reopen Finance.');
+   return result;
+  };
+  const open=id=>{if(valid()&&!busy)openPatient(id,'plans')};
+  window.OyudentFinance.mount({...ctx,tour,financeTab:review?'collections':'reports',
+   financeRequest:body=>serviceRequest(owner,site,'finance',body),
+   taxCodes:()=>lookup('finance-codes'),posInfo:()=>lookup('finance-pos'),
+   findTin:registration=>lookup('finance-tin',{registration}),
+   openBill:id=>{const invoice=rows('invoices').find(r=>r.id===+id);if(invoice)open(invoice.patient)},
+   renderCollections:host=>ops.render(host,{...context(),collectionsOnly:true,openPatient:open},{tab:'billing',flag:review}),
+   renderTaxes:(host,data)=>window.HospitalTaxes.render(host,data,T)
+  },view);
+ }
+ else if(section==='appointments')appointmentWorkspace(view);
+ else if(section==='operations'){
+  view.innerHTML='<div id="ops"></div>';
+  ops.render($('ops'),{...context(),financeEnabled:finance(),hrEnabled:hr()},department);department=null;
+ }
+ else if(section==='passports')window.OyudentPassports.render(view,context(),passportView,()=>refresh(true));
  else if(section==='patients'&&pid)view.innerHTML=record(patient(pid));
- else if(section==='patients'){view.innerHTML=directory();wireFilter(view)}
+ else if(section==='patients')directory(view);
  else if(section==='studios')view.innerHTML=heading(labels.studios,T('Open a study here, or choose Files inside a patient chart.','Студи нээх эсвэл өвчтөний картын файлыг сонгоно уу.'))+studioGrid(false);
  else if(section==='assistants')view.innerHTML=brief();
  else if(section==='settings')view.innerHTML=settings();
- else view.innerHTML=schedule(section==='overview');
+ else view.innerHTML=schedule(false);
 }
 
 function heading(title,note,actions=''){
@@ -243,39 +627,45 @@ const addPatient=()=>reception()||clinical()?btn('new',T('Add patient','Бүрт
 const booking=()=>reception()?btn('book',T('Book visit','Цаг өгөх'),'primary','plus'):'';
 function visitLabel(v){
  const active=v.stage==='arrived'&&(v.startedAt||c.activeVisitIds?.includes(v.id));
- const status=active?'active':v.stage;
- const label={booked:T('Booked','Захиалсан'),arrived:T('Waiting','Хүлээж буй'),active:T('In chair','Үзлэгт'),finished:T('Finished','Дууссан'),cancelled:T('Cancelled','Цуцалсан')}[status];
+ const status=active?'active':v.missed?'missed':v.stage;
+ const label={booked:T('Booked','Захиалсан'),arrived:T('Waiting','Хүлээж буй'),active:T('In chair','Үзлэгт'),finished:T('Finished','Дууссан'),cancelled:T('Cancelled','Цуцалсан'),missed:T('Missed','Ирээгүй')}[status];
  return '<span class="pill '+status+'">'+label+'</span>';
 }
 function visitRow(v,showDay=false){
  const p=patient(v.patient);if(!p)return '';
  const act=v.stage==='booked'&&reception()?btn('arrive',T('Check in','Ирсэн'),'mini','',v.id):v.stage==='arrived'&&clinical()?btn(v.startedAt?'finish':'start',v.startedAt?T('Finish','Дуусгах'):T('Start','Эхлэх'),'mini','',v.id):'';
+ const outcome=!reception()?'':v.missed?btn('undoMissed',T('Undo missed','Буцаах'),'mini att-change','',v.id):
+  window.OyudentIntake?.canMarkMissed(v)?btn('missed',T('Mark missed','Ирээгүй'),'mini att-change','',v.id):'';
  const mins=v.startedAt&&v.endedAt?Math.max(0,Math.round((Date.parse(v.endedAt)-Date.parse(v.startedAt))/60000)):v.minutes;
- return '<div class="visit"><time>'+M.clock(new Date(v.start))+'<small>'+(showDay?shortDate(v.start):mins+' '+T('min','мин'))+'</small></time><button class="identity" data-do="patient" data-id="'+p.id+'">'+avatar(p)+'<span><strong>'+E(p.name)+'</strong><small>'+E(v.service)+'</small></span></button><span class="dentist">'+E(doctor(v.dentist))+'</span>'+visitLabel(v)+'<div class="actions">'+act+(v.stage==='booked'&&reception()?btn('cancel',T('Cancel visit','Цуцлах'),'square','close',v.id):'')+'</div></div>';
+ return '<div class="visit"><time>'+M.clock(new Date(v.start))+'<small>'+(showDay?shortDate(v.start):mins+' '+T('min','мин'))+'</small></time><button class="identity" data-do="patient" data-id="'+p.id+'">'+avatar(p)+'<span><strong>'+E(p.name)+'</strong><small>'+E(v.service)+'</small></span></button><span class="dentist">'+E(doctor(v.dentist))+'<small>'+E(c.doctors.find(d=>d.id===v.dentist)?.room||'')+'</small></span>'+visitLabel(v)+'<div class="actions">'+act+outcome+(v.stage==='booked'&&reception()?btn('moveVisit',T('Reschedule','Цаг солих'),'square','moveVisit',v.id)+btn('cancel',T('Cancel visit','Цуцлах'),'square','close',v.id):'')+'</div></div>';
 }
 function schedule(home){
  const day=home?M.day(new Date()):date;
- const events=c.visits.filter(r=>M.day(new Date(r.start))===day).sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
+ const selected=!home&&reception()&&c.doctors.some(d=>d.id===scheduleDoctor)?scheduleDoctor:'';
+ const events=c.visits.filter(r=>(!selected||r.dentist===selected)&&M.day(new Date(r.start))===day).sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
  const live=events.filter(x=>x.stage!=='cancelled');
  const active=live.filter(x=>x.stage==='arrived'&&(x.startedAt||c.activeVisitIds?.includes(x.id)));
  const waiting=live.filter(x=>x.stage==='arrived'&&!active.includes(x));
  const stats=[[T('Appointments','Цаг захиалга'),live.length,'appointments'],[T('Waiting','Хүлээж буй'),waiting.length,'time'],[T('In treatment','Эмчилгээ'),active.length,'tooth'],[T('Completed','Дууссан'),live.filter(x=>x.stage==='finished').length,'patients']];
- const title=home?T('Today at the clinic','Өнөөдрийн үзлэг'):T('Appointment book','Цаг захиалга');
- const bar=home?btn('nav',T('View calendar','Хуанли'),'quiet','arrow','appointments'):'<input type="date" id="date" value="'+day+'" aria-label="Date">';
- const agenda='<section class="panel agenda"><div class="hrow"><h2>'+T('Schedule','Хуваарь')+'</h2>'+bar+'</div>'+(events.map(v=>visitRow(v)).join('')||empty(T('No visits on this day.','Тухайн өдөр цаг захиалга алга.')))+'</section>';
+ const me=session.role==='doctor'?c.doctors.find(d=>d.id===meta.doctorId):null;
+ const title=me?T('My bookings','Миний цаг захиалга'):home?T('Today at the clinic','Өнөөдрийн үзлэг'):T('Appointment book','Цаг захиалга');
+ const bar=home&&session.role==='reception'?btn('waiting',T('Waiting room','Хүлээлгийн хэсэг')+' · '+waiting.length,'quiet','time'):home?'':'<input type="date" id="date" value="'+day+'" aria-label="Date">';
+ const picker=home||!reception()?'':'<select id="scheduleDoctor" aria-label="'+T('Filter by dentist','Эмчээр шүүх')+'">'+
+  opt('',T('All dentists','Бүх эмч'),selected)+c.doctors.map(d=>opt(d.id,d.name,selected)).join('')+'</select>';
+ const agenda='<section class="panel agenda"><div class="hrow"><h2>'+(home?T('Today’s visits','Өнөөдрийн цаг'):T('Schedule','Хуваарь'))+'</h2><div class="actions">'+picker+bar+'</div></div>'+(events.map(v=>visitRow(v)).join('')||empty(T('No visits on this day.','Тухайн өдөр цаг захиалга алга.')))+'</section>';
  const next=waiting[0]||live.find(v=>v.stage==='booked');
- return heading(title,shortDate(day+'T12:00:00')+'  ·  '+branch().name,addPatient()+booking())+
+ return (me?'<section class="panel"><strong>'+E(me.name)+'</strong><small>'+E([me.specialty,me.room,me.phone,me.email].filter(Boolean).join(' · '))+'</small></section>':'')+
+  (home?heading(title,''):heading(title,shortDate(day+'T12:00:00')+'  ·  '+branch().name,addPatient()))+
  (home?'<div class="metrics">'+stats.map(([name,n,i],j)=>'<div class="panel"><span class="tile tone'+j+'">'+icon(i)+'</span><div><small>'+name+'</small><strong>'+n+'</strong></div></div>').join('')+'</div>':'')+
  (home?'<div class="split">'+agenda+'<div class="stack">'+(next?'<div class="spot"><div class="hrow"><small>'+T('UP NEXT','ДАРААГИЙН ҮЗЛЭГ')+'</small>'+M.clock(new Date(next.start))+'</div><h2>'+E(patient(next.patient)?.name)+'</h2><p>'+E(next.service)+' · '+E(doctor(next.dentist))+'</p>'+btn('patient',T('Open chart','Карт нээх'),'','arrow',next.patient)+'</div>':'')+
- (clinical()?'<section class="panel"><div class="hrow"><h2>'+T('Studios','Студи')+'</h2>'+btn('nav',T('All','Бүгд'),'quiet','arrow','studios')+'</div>'+studioGrid(false,true)+'</section>':'')+
  '<div class="evaluation">'+T('Evaluation build · Use fictional records only.','Туршилтын хувилбар · Бодит мэдээлэл бүү оруулна уу.')+'</div></div></div>':agenda);
 }
 function patientRows(){
- return c.patients.filter(p=>M.matches(p,filter)).sort((a,b)=>a.name.localeCompare(b.name)).map(p=>'<button class="person" data-do="patient" data-id="'+p.id+'">'+avatar(p)+'<span><strong>'+E(p.name)+'</strong><small>'+M.chart(p.id)+'</small></span><span>'+E(p.phone)+'</span>'+icon('arrow')+'</button>').join('')||empty(T('No matching records','Илэрц алга'));
+ const visible=p=>session.role==='billing'?{id:p.id,name:p.name,phone:''}:p;
+ return c.patients.map(visible).filter(p=>M.matches(p,filter)).sort((a,b)=>a.name.localeCompare(b.name)).map(p=>'<button class="person" data-do="patient" data-id="'+p.id+'">'+avatar(p)+'<span><strong>'+E(p.name)+'</strong><small>'+M.chart(p.id)+'</small></span><span>'+E(p.phone)+'</span>'+icon('arrow')+'</button>').join('')||empty(T('No matching records','Илэрц алга'));
 }
-const searchBox=()=>'<input id="lookup" type="search" autocomplete="off" placeholder="'+T('Name, phone or chart number','Нэр, утас, картын дугаар')+'" value="'+E(filter)+'"><div id="people">'+patientRows()+'</div>';
+const searchBox=()=>'<input id="lookup" type="search" autocomplete="off" placeholder="'+(session.role==='billing'?T('Name or chart number','Нэр, картын дугаар'):T('Name, phone or chart number','Нэр, утас, картын дугаар'))+'" value="'+E(filter)+'"><div id="people">'+patientRows()+'</div>';
 function wireFilter(view){const f=view.querySelector('#lookup');f.oninput=()=>{filter=f.value;view.querySelector('#people').innerHTML=patientRows()}}
-function directory(){return heading(T('Patient directory','Үйлчлүүлэгчид'),c.patients.length+' '+T('records','бүртгэл'),addPatient()+booking())+'<section class="panel">'+searchBox()+'</section>'}
 function find(){
  if(!pages().includes('patients')||document.querySelector('dialog[open]'))return;
  filter='';const d=modal(T('Find a patient','Үйлчлүүлэгч хайх'),searchBox());
@@ -297,7 +687,7 @@ function timeline(){
  return chart()+'<div class="panel"><h2>'+T('Clinical timeline','Эмчилгээний түүх')+(tooth?' · '+tooth:'')+'</h2>'+
  (cards.map(r=>item((r.tooth?'#'+r.tooth+' · ':'')+(r.service||r.category),[shortDate(r.date),r.author||doctor(r.dentist),r.note||r.text].filter(Boolean).join(' · '),studies.valid(r.study?.report)?btn('study',T('Details','Дэлгэрэнгүй'),'mini','',r.id):'')).join('')||empty(T('No notes or treatments yet.','Тэмдэглэл, эмчилгээ алга.')))+'</div>';
 }
-function finance(){
+function chartFinance(){
  let html='<section class="panel"><h2>'+T('Care plans','Эмчилгээний төлөвлөгөө')+'</h2>';
  html+=own('plans').map(r=>item(r.title+' · '+money(r.amount),r.status+' · '+r.lines.map(l=>'#'+l.tooth+' '+l.service).join(', '),r.status==='draft'&&clinical()?btn('review',T('Review','Хянах'),'','',r.id):r.amount&&canBill()&&r.status==='approved'&&!rows('invoices').some(i=>i.plan===r.id)?btn('invoice',T('Invoice','Нэхэмжлэх'),'','',r.id):'')).join('')||empty(T('Select a tooth in the chart to draft a plan.','Картын шүд сонгож төлөвлөгөө үүсгэнэ үү.'));
  if(canBill())html+='<h2>'+T('Invoices & payments','Нэхэмжлэх, төлбөр')+'</h2>'+own('invoices').map(r=>{
@@ -311,15 +701,17 @@ function record(p){
  if(clinical())tabs.timeline=T('Chart & notes','Үзлэг, түүх');
  if(reception()||clinical())tabs.visits=T('Visits','Цаг захиалга');
  if(clinical())tabs.files=T('Files & studios','Файл, студи');
- if(clinical()||canBill())tabs.plans=T('Care & billing','Төлөвлөгөө');
- if(!(tab in tabs))tab=Object.keys(tabs)[0];
+ if(clinical()&&remote)tabs.passports=T('Passports','Паспорт');
+ if(clinical()||canBill())tabs.plans=T('Care & finance','Төлөвлөгөө, санхүү');
+ if(!Object.hasOwn(tabs,tab))tab=Object.keys(tabs)[0];
  const active=own('visits').filter(v=>v.stage==='arrived');
  const appointmentList=own('visits').sort((a,b)=>Date.parse(b.start)-Date.parse(a.start)).map(v=>visitRow(v,true)).join('');
- return btn('nav',T('‹  Patient directory','‹  Үйлчлүүлэгчид'),'quiet','','patients')+heading(p.name,[M.chart(p.id),p.phone,p.birthDate?.slice(0,10),p.gender].filter(Boolean).join(' · '),(clinical()||reception()?btn('edit',T('Edit profile','Засах')):'')+booking())+
+ return btn('nav',T('All patients','Бүх үйлчлүүлэгч'),'quiet','back','patients')+heading(p.name,[M.chart(p.id),session.role!=='billing'&&p.phone,clinical()&&p.birthDate?.slice(0,10),clinical()&&p.gender].filter(Boolean).join(' · '),(clinical()||reception()?btn('edit',T('Edit profile','Засах')):'')+booking())+
  (clinical()&&p.allergies?'<div class="alert">'+T('Allergies','Харшил')+' · '+E(p.allergies)+'</div>':'')+
  (clinical()&&p.medicalNotes?'<p>'+E(p.medicalNotes)+'</p>':'')+
- '<div class="tabs">'+Object.keys(tabs).map(k=>btn('tab',tabs[k],tab===k?'selected':'quiet','',k)).join('')+'</div><div class="stack">'+
- (tab==='visits'?'<section class="panel">'+(appointmentList||empty(T('No visits','Үзлэг алга')))+'</section>':tab==='files'?filePanel():tab==='plans'?finance():tab==='timeline'?(active.length?'<div class="panel">'+active.map(v=>visitRow(v,true)).join('')+'</div>':'')+timeline():btn('nav',T('Lab queue','Лаборатори'),'primary','operations','operations'))+'</div>';
+  (window.OyudentIntake&&(clinical()||reception())&&['timeline','visits'].includes(tab)?window.OyudentIntake.attendanceBanner(own('visits'),{T,shortDate,clock:M.clock,doctor,ownOnly:session.role==='doctor'}):'')+
+ '<div class="tabs">'+Object.keys(tabs).map(k=>btn('tab',tabs[k],tab===k?'selected':'quiet',({timeline:'tooth',visits:'appointments',files:'files',plans:'plans',passports:'passports'})[k],k)).join('')+'</div><div class="stack">'+
+ (tab==='visits'?'<section class="panel">'+(appointmentList||empty(T('No visits','Үзлэг алга')))+'</section>':tab==='files'?filePanel():tab==='plans'?chartFinance():tab==='timeline'?(active.length?'<div class="panel">'+active.map(v=>visitRow(v,true)).join('')+'</div>':'')+timeline():btn('nav',T('Lab queue','Лаборатори'),'primary','operations','operations'))+'</div>';
 }
 function studioGrid(fromCase,small=false){
  const opts=studios.list(mn).filter(([id])=>!fromCase||id!=='jaw');
@@ -344,45 +736,81 @@ function filePanel(){
 
 
 function register(p=M.patient(M.next(c.patients),'','')){
- const edit=!!patient(p.id);
- modal(edit?T('Edit profile','Мэдээлэл засах'):T('Register patient','Үйлчлүүлэгч бүртгэх'),
- input('name',T('Full name','Овог нэр'),p.name,'required maxlength="150"')+input('phone',T('Phone','Утас'),p.phone,'required type="tel" maxlength="30"')+
- (clinical()?'<div class="pair">'+input('birthDate',T('Birth date','Төрсөн огноо'),p.birthDate?.slice(0,10),'type="date" max="'+M.day(new Date())+'"')+input('gender',T('Gender','Хүйс'),p.gender,'maxlength="60"')+'</div>'+input('allergies',T('Allergies','Харшил'),p.allergies,'maxlength="400"')+input('medicalNotes',T('Medical notes','Өвчний түүх'),p.medicalNotes,'maxlength="1500"')+input('address',T('Address','Хаяг'),p.address,'')+input('emergency',T('Emergency contact','Яаралтай үед холбогдох'),p.emergency,''):''),
- T('Save profile','Хадгалах'),async f=>{
-  f.phone=f.phone.trim();f.name=f.name.trim();
-  const phone=f.phone.replace(/[\s()+-]/g,'');if(!f.name||!/^\d{6,15}$/.test(phone))throw Error(T('Check the name and phone.','Нэр, утас шалгана уу.'));
-  if(!f.birthDate)f.birthDate=null;
-  if(c.patients.some(x=>x.id!==p.id&&phone===x.phone.replace(/\D/g,''))&&!await askUser(T('Another chart uses that number. Continue?','Дугаар давхцаж байна. Үргэлжлүүлэх үү?')))return;
-  await commit('patients',[{...p,...f}]);openPatient(p.id);
- });
+ if(!p||!(reception()||clinical()))return;
+ return window.OyudentIntake.register(p,{T,modal,input,openPatient,patients:c.patients,edit:!!patient(p.id),
+  clinical:clinical(),chart:M.chart,today:M.day(new Date()),save:row=>commit('patients',[row])});
 }
 function dentists(){
  return select('dentist',T('Dentist','Эмч'),c.doctors.filter(d=>session.role!=='doctor'||meta.doctorId===d.id).map(d=>opt(d.id,d.name,meta.doctorId)).join(''));
 }
 const service=()=>select('service',T('Service','Үйлчилгээ'),c.catalog.map(x=>opt(x.id,x.name+' · '+money(x.price))).join(''));
-function book(){
+function book(forPatient=pid,proposal={},original=null){
+ if(!reception())return;
  if(!c.patients.length)return register();
- const d=modal(T('Book a visit','Цаг өгөх'),select('patient',T('Patient','Үйлчлүүлэгч'),(pid?'':opt('',T('Choose a patient','Үйлчлүүлэгч сонгох'),''))+c.patients.map(p=>opt(p.id,p.name+' · '+M.chart(p.id),pid)).join(''))+
- dentists()+service()+'<div class="pair">'+input('start',T('Start','Эхлэх'),(section==='appointments'?date:M.day(new Date()))+'T09:00','required type="datetime-local"')+
- select('duration',T('Duration','Хугацаа'),[15,30,45,60,90,120].map(n=>opt(n,n+' '+T('minutes','минут'),c.catalog[0].minutes)).join(''))+'</div>',
- T('Confirm booking','Захиалга хадгалах'),async f=>{
-  const v=M.visit(M.next(c.visits),+f.patient,f.dentist,c.catalog.find(r=>r.id===+f.service).name,f.start+':00.000',+f.duration);
-  await commit('visits',[v]);date=v.start.slice(0,10);section='appointments';render();
+ if(!c.doctors.length||!c.catalog.length)return notice(T('Add a dentist and service before booking.','Эмч, үйлчилгээ бүртгэсний дараа цаг өгнө үү.'));
+ const choice=c.catalog.find(x=>x.id===proposal.serviceId)||c.catalog[0];
+ const when=proposal.start||(section==='appointments'?date:M.day(new Date()))+'T09:00';
+ const provider=proposal.doctorId||(section==='appointments'&&scheduleView==='agenda'&&c.doctors.find(d=>d.id===scheduleDoctor)?.id)||c.doctors[0].id;
+ const durations=[15,30,45,60,90,120];
+ const details=original?'<div class="move-note">'+T('Moving','Цаг солих')+' · '+E(patient(original.patient).name)+' · '+E(shortDate(original.start))+' '+M.clock(new Date(original.start))+'</div>':
+  select('patient',T('Patient','Үйлчлүүлэгч'),(forPatient?'':opt('',T('Choose a patient','Үйлчлүүлэгч сонгох'),''))+c.patients.map(p=>opt(p.id,p.name+' · '+M.chart(p.id),forPatient)).join(''));
+ const d=modal(original?T('Reschedule visit','Цаг солих'):T('Book a visit','Цаг өгөх'),details+
+  select('dentist',T('Dentist and chair','Эмч, сандал'),c.doctors.map(doc=>opt(doc.id,doc.name+(doc.room?' · '+doc.room:''),provider)).join(''))+
+  select('service',T('Service','Үйлчилгээ'),c.catalog.map(x=>opt(x.id,x.name+' · '+money(x.price),choice.id)).join(''))+
+  '<div class="pair">'+input('start',T('Start','Эхлэх'),when,'required type="datetime-local"')+
+  select('duration',T('Duration','Хугацаа'),durations.map(n=>opt(n,n+' '+T('minutes','минут'),proposal.duration||choice.minutes)).join(''))+'</div>'+
+  '<div class="slot-check" role="status"></div>',
+  original?T('Confirm new time','Шинэ цагийг батлах'):T('Confirm booking','Захиалга хадгалах'),async f=>{
+   const v=makeVisit(f);
+   if(overlap(v))throw Error(blocked());
+   if(original&&original.start.slice(0,16)===f.start&&original.minutes===v.minutes&&original.dentist===v.dentist&&original.service===v.service)
+    throw Error(T('Choose a different time or dentist.','Өөр цаг эсвэл эмч сонгоно уу.'));
+   await commit('visits',original?[{...original,stage:'cancelled'},v]:[v]);
+   date=v.start.slice(0,10);scheduleView='agenda';chairState={day:date,minute:+f.start.slice(11,13)*60 + +f.start.slice(14,16),doctorId:v.dentist,serviceId:+f.service,duration:v.minutes};
+   go('appointments');
+  });
+ const makeVisit=f=>M.visit(M.next(c.visits),original?.patient||+f.patient||null,f.dentist,c.catalog.find(r=>r.id===+f.service).name,f.start+':00.000',+f.duration);
+ const overlap=v=>M.collision(v,original?c.visits.filter(r=>r.id!==original.id):c.visits,c);
+ const blocked=()=>T('This chair, dentist or patient is already booked. Choose a different time.','Сандал, эмч эсвэл үйлчлүүлэгчийн цаг давхцаж байна. Өөр цаг сонгоно уу.');
+ const form=d.firstChild;
+ function verify(){
+  const fields=Object.fromEntries(new FormData(form));
+  const status=form.querySelector('.slot-check');
+  if(!fields.start){status.textContent='';return}
+  const v=makeVisit(fields),taken=overlap(v);
+  status.dataset.blocked=taken;
+  status.textContent=taken?blocked():T('Available','Сул')+' · '+M.clock(new Date(v.start))+' – '+M.clock(new Date(Date.parse(v.start)+v.minutes*60000));
+ }
+ form.addEventListener('change',e=>{
+  if(e.target.name==='service')form.querySelector('[name=duration]').value=c.catalog.find(x=>x.id===+e.target.value).minutes;
+  verify();
  });
- d.querySelector('[name=service]').onchange=e=>{d.querySelector('[name=duration]').value=c.catalog.find(x=>x.id===+e.target.value).minutes};
+ verify();
+}
+function moveVisit(id){
+ const v=c.visits.find(x=>x.id===+id&&x.stage==='booked');
+ if(!v||!reception())return;
+ const time=new Date(v.start);
+ const service=c.catalog.find(s=>s.name===v.service);
+ if(!service)return notice(T('This service is missing from the catalog.','Үйлчилгээ жагсаалтад байхгүй байна.'));
+ book(v.patient,{doctorId:v.dentist,start:M.day(time)+'T'+M.clock(time),duration:v.minutes,serviceId:service.id},v);
 }
 async function transition(act,id){
  const v=c.visits.find(r=>r.id===+id);
- if(!v||!await askUser(T('Confirm','Батлах')+' · '+patient(v.patient).name+' · '+v.service+' · '+({arrive:T('Check in','Ирсэн'),cancel:T('Cancel visit','Цуцлах'),start:T('Start visit','Эхлэх'),finish:T('Finish visit','Дуусгах')})[act]+'?'))return;
- const at=new Date().toISOString(),edit={arrive:{stage:'arrived',checkedInAt:at},cancel:{stage:'cancelled'},start:{startedAt:at},finish:{endedAt:at,stage:'finished'}}[act];
- await commit('visits',[{...v,...edit}]);if(act==='start')openPatient(v.patient);
+ if(!v||act==='missed'&&!window.OyudentIntake?.canMarkMissed(v)||act==='undoMissed'&&!v.missed)return;
+ if(!await askUser(T('Confirm','Батлах')+' · '+patient(v.patient).name+' · '+shortDate(v.start)+' '+M.clock(new Date(v.start))+' · '+v.service+' · '+({arrive:T('Check in','Ирсэн'),cancel:T('Cancel visit','Цуцлах'),missed:T('Mark missed and update attendance','Ирээгүй гэж бүртгэж ирцийг шинэчлэх'),undoMissed:T('Restore booking and update attendance','Захиалгыг сэргээж ирцийг шинэчлэх'),start:T('Start visit','Эхлэх'),finish:T('Finish visit','Дуусгах')})[act]+'?'))return;
+ const at=new Date().toISOString(),edit={arrive:{stage:'arrived',checkedInAt:at},cancel:{stage:'cancelled'},missed:{stage:'cancelled',missed:true},undoMissed:{stage:'booked'},start:{startedAt:at},finish:{endedAt:at,stage:'finished'}}[act];
+ const row={...v,...edit};if(act==='undoMissed')delete row.missed;
+ await commit('visits',[row]);if(act==='start')openPatient(v.patient);
 }
 function note(){
  const p=patient(pid);
- modal(p.name+(tooth?' · '+tooth:''),select('category',T('Note type','Төрөл'),['Clinical note','Assessment','Follow-up','Correction'].map(s=>opt(s,s)).join(''))+
+ if(!p||!clinical())return;
+ const categories=[['Clinical note','Эмнэлгийн тэмдэглэл'],['Check-up','Үзлэг'],['Assessment','Үнэлгээ'],['Follow-up','Давтан үзлэг'],['Correction','Залруулга']];
+ modal(p.name+(tooth?' · '+tooth:''),select('category',T('Note type','Төрөл'),categories.map(([key,label])=>opt(key,T(key,label))).join(''))+
  '<label>'+T('Clinical note','Тэмдэглэл')+'<textarea required name="text" rows="6" maxlength="5000"></textarea></label><p>'+T('Review before signing. Saved notes are locked.','Шалгаж батална уу. Хадгалсны дараа өөрчлөх боломжгүй.')+'</p>',
  T('Sign and save','Баталж хадгалах'),async f=>{
-  if(!f.text.trim())throw Error('Enter a note.');
+  if(!f.text.trim())throw Error(T('Enter a note.','Тэмдэглэл оруулна уу.'));
   const stamp=new Date().toISOString();await commit('history',[{...f,id:M.next(rows('history')),patient:p.id,tooth,author:session.user,date:stamp,createdAt:stamp}]);
  });
 }
@@ -423,13 +851,13 @@ function bill(action,id){
 function settings(){
  return heading(T('Workspace settings','Тохиргоо'),session.user+' · '+session.role+' · '+branch().name)+
  '<section class="panel">'+item(T('Hospital 1.0.1 · evaluation','Hospital 1.0.1 · туршилт'),T('Use fictional data only. Imaging tools require independent professional review.','Зөвхөн жишээ өгөгдөл ашиглана уу. Хэмжилтийг мэргэжлийн хүнээр шалгуулна уу.'),btn('refresh',T('Refresh','Шинэчлэх'),'','refresh'))+
- item(T('Original Flutter workspace','Flutter систем'),T('Team access, Тайлан, full calendar, Smile design, gestures and advanced charting. Finish edits before switching.','Ажилтны эрх, тайлан, хуанли, инээмсэглэлийн загвар болон бусад. Солихоос өмнө хадгална уу.'),btn('classic',T('Open','Нээх'),'primary','classic'))+
+ (!tour&&session.role==='admin'?item(T('Advanced workspace','Нэмэлт хэрэгслүүд'),T('Team access, Тайлан, full calendar, Smile design, gestures and advanced charting. Finish edits before switching.','Ажилтны эрх, тайлан, хуанли, инээмсэглэлийн загвар болон бусад. Солихоос өмнө хадгална уу.'),btn('classic',T('Open','Нээх'),'primary','classic')):'')+
  item(T('Display','Дэлгэц'),T('Language and appearance','Хэл, өнгө'),btn('language',mn?'English':'Монгол')+btn('dark',T('Switch theme','Өнгө солих'),'','moon'))+
  (remote&&session.role==='admin'?'<h2>'+T('Recent branch activity','Салбарын сүүлийн үйлдлүүд')+'</h2>'+meta.events.slice(0,12).map(e=>item(e.action,e.user+' · '+e.date)).join(''):'')+'</section>';
 }
 function brief(){
  return heading(T('Clinic assistant','Эмнэлгийн туслах'),T('Live counts for your role and current branch.','Таны эрхэд тохирсон салбарын дүн.'))+
- '<div class="stack"><section class="panel"><div class="hrow"><h2>'+T('Shift handover','Ээлж хүлээлцэх')+'</h2>'+btn('nav',T('Open operations','Үйл ажиллагаа'),'','operations','operations')+'</div>'+
+ '<div class="stack"><section class="panel"><div class="hrow"><h2>'+T('Shift handover','Ээлж хүлээлцэх')+'</h2>'+'</div>'+
  ops.brief(context()).split('\n').slice(1).map(s=>item(s.split(' ')[0].toUpperCase(),s.slice(s.indexOf(' ')+1).replaceAll('=','  ').replaceAll(', ','    ·    '))).join('')+
  '</section><section class="panel"><h2>'+T('Local AI draft','Дотоод AI ноорог')+'</h2><p>'+T('On request the server sends only appointment totals to its configured local Ollama model. Check the draft before use. No actions run automatically.','Хүсэлтээр зөвхөн цаг захиалгын тоог дотоод Ollama загварт илгээнэ. Нооргийг шалгана уу. Автомат өөрчлөлт хийхгүй.')+'</p>'+
  (remote?btn('draft',T('Draft handover','Ноорог бэлдэх'),'primary','assistants'):empty(T('Available on a configured clinic server.','Тохируулсан сервер шаардлагатай.')))+'<p id="draftOutput" role="status"></p></section></div>';
@@ -445,26 +873,56 @@ root.onclick=async ev=>{
  const b=ev.target.closest('[data-do]');if(!b||busy||b.closest('#ops'))return;
  const {do:a,id}=b.dataset;
  try{
+  if(layoutEditor&&['nav','find','refresh','language','signout','chairView','secretary'].includes(a)&&!await canLeaveLayout())return;
   if(a==='language'){mn=!mn;localStorage.setItem('oyudent.language',mn?'mn':'en');return session?render():login()}
-  if(a==='classic'){if(!session||await askUser(T('Open the Flutter workspace? Complete edits first. Shared workspaces require another sign-in.','Flutter систем нээх үү? Засварыг хадгална уу. Дахин нэвтрэх шаардлагатай.')))lock(true);return}
+  if(a==='classic'){if(session&&session.role!=='admin')return;if(tour)return;if(!session||await askUser(T('Open the advanced workspace? Complete edits first. Shared workspaces require another sign-in.','Flutter систем нээх үү? Засварыг хадгална уу. Дахин нэвтрэх шаардлагатай.')))lock(true);return}
   if(a==='retry')return login();
+  if(a==='doctorAccess'&&!session)return doctorAccess();
+  if(a==='doctorLogin'&&!session&&tour)return login('');
   if(!session)return;
+  if(['new','edit'].includes(a)&&!reception()&&!clinical())return;
+  if(['book','arrive','cancel','missed','undoMissed','waiting'].includes(a)&&!reception())return;
+  if(['start','finish','review','tooth','note','entry','plan'].includes(a)&&!clinical())return;
+  if(['pay','invoice'].includes(a)&&!canBill())return;
+  if(['patient','find','tab'].includes(a)&&!pages().includes('patients'))return;
+  if(a==='draft'&&!pages().includes('assistants'))return;
   switch(a){
+   case 'department':case 'priority':
+    if(id==='billing'&&finance()){department={tab:id,flag:a==='priority'};go('finance');break}
+    if(workspace().departments.includes(id)){
+     department={tab:id,flag:a==='priority'};go('operations');
+    }
+    break;
+   case 'waiting':directoryState={filter:'waiting'};pid=null;section='patients';render();break;
    case 'dark':dark=!dark;localStorage.setItem('oyudent.dark',dark?'yes':'no');appearance();break;
    case 'signout':lock();break;
-   case 'nav':go(id);break;
+   case 'more':moreMenu(!!$('dockExtra')?.hidden);break;
+   case 'condition':
+    if(id==='care'&&care()){equipmentFocus=undefined;go('care')}
+    if(id==='supply'&&supply())go('supply');
+    break;
+   case 'nav':
+    labMap=false;
+    if(id==='equipment'||id==='care')equipmentFocus=undefined;
+    if(id==='appointments')scheduleView='agenda';
+    go(id);break;
+   case 'focusLab':
+    if(equipment()&&machineId(id)){labMap=false;equipmentFocus=id;go('equipment')}break;
+   case 'chairView':chairView(id);break;
+   case 'secretary':chairView('map',true);break;
    case 'find':find();break;
    case 'refresh':await refresh(true);break;
    case 'new':register();break;
    case 'edit':register(patient(pid));break;
    case 'patient':openPatient(id);break;
    case 'book':book();break;
-   case 'tab':tab=id;render();break;
+   case 'moveVisit':moveVisit(id);break;
+   case 'tab':if(!pid)return;if(id==='passports')openPassports({patientId:pid});else{tab=id;render()}break;
    case 'tooth':tooth=tooth===+id?null:+id;render();break;
    case 'note':note();break;
    case 'entry':case 'plan':treatment(a==='plan');break;
    case 'review':case 'invoice':case 'pay':bill(a,id);break;
-   case 'arrive':case 'start':case 'cancel':case 'finish':await transition(a,id);break;
+   case 'arrive':case 'start':case 'cancel':case 'missed':case 'undoMissed':case 'finish':await transition(a,id);break;
    case 'study':if(clinical())studies.inspect(context(),+id);break;
    case 'currentPhoto':if(clinical()&&chosenPhoto)await studios.action(context(),'preview',chosenPhoto,caseName);break;
    case 'file':case 'preview':case 'phone':case 'studio':case 'caseStudio':
@@ -477,11 +935,16 @@ root.onclick=async ev=>{
   }
  }catch(e){error(e)}
 };
-window.addEventListener('keydown',e=>{if(session&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();find()}});
+window.addEventListener('keydown',e=>{
+ if(session&&pages().includes('appointments')&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='j'&&!editing()){
+  e.preventDefault();chairView('map',true);
+ }
+});
+window.addEventListener('keydown',e=>{if(session&&pages().includes('patients')&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();find()}});
 for(const type of ['pointerdown','keydown','wheel'])window.addEventListener(type,()=>{lastInput=Date.now()},{passive:true,capture:true});
 function checkIdle(){if(remote&&session&&Date.now()-lastInput>=15*60000){lock();return true}return false}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkIdle()});
-setInterval(()=>{if(!checkIdle()&&remote&&!document.hidden)refresh()},10000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!checkIdle())homeStatus()});
+setInterval(()=>{if(!checkIdle()&&remote&&!document.hidden&&!(section==='overview'&&meta?.overviewAvailable))refresh()},10000);
 window.addEventListener('storage',e=>{if(!remote&&e.key===M.key){stale=true;syncLabel();if(!editing())refresh(true)}});
 if(remote)login();
 else try{

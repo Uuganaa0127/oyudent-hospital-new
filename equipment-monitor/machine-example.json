@@ -1,0 +1,8 @@
+{
+  "runId": "LAB-001",
+  "status": "running",
+  "progress": 42,
+  "remaining": 580,
+  "updatedAt": "2027-01-01T09:00:00+08:00",
+  "detail": "Example milling cycle. The exporter must refresh updatedAt on every update."
+}

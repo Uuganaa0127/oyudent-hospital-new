@@ -1,0 +1,90 @@
+/* Scoped to the Hospital content pane and Finance's own dialogs. */
+.fn-find-tin{padding:12px 0;margin-bottom:12px;border-bottom:1px solid var(--line)}
+.fn-find-tin summary{font-weight:600;cursor:pointer}
+.fn-find-tin input{width:min(200px,100%);padding:10px;border-radius:10px;color:inherit;background:var(--card);border:1px solid var(--line)}
+.fn-find-tin [role=status]{font-size:13px;margin:6px 0}
+.fn-desk{container-type:inline-size;font-variant-numeric:tabular-nums;min-width:0}
+.fn-journal{overflow:auto;margin-top:16px}
+.fn-journal table{width:100%;border-collapse:collapse;min-width:620px;font-size:14px}
+.fn-journal th,.fn-journal td{text-align:left;border-bottom:1px solid var(--line);padding:14px 9px}
+.fn-journal th{font-size:12px;color:var(--muted)}
+.fn-journal :is(td,th):last-child{text-align:right;font-weight:650}
+.fn-journal tr:last-child td{border-bottom:0}
+.fn-desk>.heading{margin-bottom:18px}
+.fn-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:18px;padding:6px;border:1px solid var(--line);background:var(--card);border-radius:16px}
+.fn-tabs .hbtn{flex:1;border-color:transparent;padding:12px 10px;min-height:44px;line-height:1.3;font-size:14px;border-radius:11px;transition:color .16s,background .16s,box-shadow .16s}
+.fn-tabs .hbtn:hover{background:var(--hover);color:var(--accent)}
+.fn-tabs .hbtn[aria-current]{background:var(--tint);color:var(--accent2);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 19%,transparent)}
+.fn-tabs svg{width:19px;height:19px}
+.fn-status,.fn-hint,.fn-lookup,.fn-error{font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.fn-status,.fn-hint{padding:12px 15px;background:var(--tint);color:var(--accent2);border-radius:11px}
+.fn-status{margin-bottom:14px}
+.fn-hint+.hbtn{margin-top:10px}
+.fn-status:empty,.fn-error:empty,.fn-lookup:empty,.fn-modal [hidden]{display:none!important}
+.fn-box{padding:clamp(15px,2cqw,25px);border:1px solid var(--line);border-radius:18px;background:var(--card)}
+.fn-box+.fn-box{margin-top:16px}
+.fn-box header{margin-bottom:18px}
+.fn-box header>p{margin-top:6px;font-size:13px}
+.fn-box h2{font-weight:640;font-size:19px}
+.fn-box header .hbtn{min-height:42px}
+.fn-filter{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 15px}
+.fn-filter button{font-size:13px;padding:8px 12px;border-radius:10px;background:var(--bg);color:var(--muted)}
+.fn-filter button[aria-pressed=true],.fn-filter button:hover{background:var(--tint);color:var(--accent2)}
+.fn-filter button[aria-pressed=true]{font-weight:600}
+.fn-entry{display:grid;align-items:center;grid-template-columns:minmax(0,1.4fr) minmax(0,1.05fr) minmax(0,1fr) minmax(0,1fr) minmax(99px,.65fr);gap:14px;padding:16px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.fn-entry:last-child{padding-bottom:0}
+.fn-entry>div:last-child{text-align:right}
+.fn-entry .hbtn{padding:8px 13px}
+.fn-entry small{margin-top:3px}
+.fn-badge{display:inline-block;padding:6px 10px;border-radius:8px;background:var(--tint);color:var(--accent2);font-size:12px;font-weight:600}
+.fn-warning{background:var(--warn);color:var(--alert)}
+.fn-settings{display:grid;gap:15px}
+.fn-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.fn-prepare{display:grid;grid-template-columns:1.3fr 1fr auto;align-items:end;gap:14px}
+.fn-prepare .fn-error{grid-column:1/-1}
+.fn-prepare .hbtn{min-height:42px}
+.fn-box form label{display:grid;gap:6px;color:var(--muted);font-size:13px;min-width:0}
+.fn-box form label :is(input,select){font-size:14px;max-width:none;width:100%;color:var(--ink);min-height:43px}
+.fn-box form label input[readonly]{background:var(--bg);color:var(--muted)}
+.fn-box form label.fn-check,.fn-modal form label.fn-check{display:flex;gap:10px;align-items:center;cursor:pointer;color:var(--ink);font-size:14px}
+.fn-box form label.fn-check input,.fn-modal form label.fn-check input{flex:none;width:18px;height:18px;min-height:0;accent-color:var(--accent);margin:0}
+.fn-desk .fn-error,.fn-modal .fn-error{color:var(--alert);background:var(--warn);padding:10px 13px;border-radius:8px}
+.fn-modal{width:min(535px,94vw);overscroll-behavior:contain}
+.fn-modal form{min-width:0;grid-template-columns:minmax(0,1fr)}
+.fn-modal .fn-line{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding-bottom:10px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.fn-modal .fn-line>span{color:var(--muted)}
+.fn-modal .fn-line>b{text-align:right}
+.fn-modal .hbtn{white-space:normal;text-align:center}
+.fn-modal pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 Consolas,monospace;background:var(--bg);padding:10px;border-radius:10px;max-height:32vh;overflow:auto}
+.fn-modal summary{color:var(--accent2);cursor:pointer}
+.fn-qr{overflow-wrap:anywhere;text-align:center}
+.fn-qr svg,.fn-qr canvas,.fn-qr img{width:min(100%,300px);height:auto;display:block;margin:auto}
+.fn-desk[aria-busy=true] .fn-content{opacity:.7}
+@media(prefers-reduced-motion:no-preference){
+ .fn-entry .hbtn:hover{border-color:var(--accent)}
+ .fn-box,.fn-desk .fr-view{animation:fn-in .16s ease-out}
+ @keyframes fn-in{from{opacity:.6;transform:translateY(3px)}}
+}
+@container(max-width:840px){
+ .fn-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .fn-tabs .hbtn{white-space:normal;text-align:center}
+ .fn-fields,.fn-prepare{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .fn-prepare .hbtn{grid-column:1/-1}
+ .fn-entry{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(90px,.6fr);gap:9px 12px;font-size:13px}
+ .fn-entry>div:last-child{grid-column:3;grid-row:1/span 2}
+}
+@container(max-width:550px){
+ .fn-tabs{gap:4px;padding:4px}
+ .fn-tabs .hbtn{flex-direction:column;font-size:12px;padding:10px 3px;gap:5px}
+ .fn-fields,.fn-prepare{grid-template-columns:minmax(0,1fr)}
+ .fn-entry{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .fn-entry>div:last-child{grid-column:1/-1;grid-row:auto}
+ .fn-entry .hbtn{width:100%}
+ .fn-filter button{font-size:12px;padding:7px 9px}
+ .fn-box .actions .hbtn{white-space:normal;text-align:center}
+}
+@media print{.fn-tabs,.fn-desk>.heading .actions,.fn-status,.fn-desk .hbtn{display:none}}
+.fn-guide {margin:12px 0 18px;padding:14px 18px;border:1px solid var(--line,#d8e2ed);border-radius:14px;font-size:14px;line-height:1.6}
+.fn-guide summary {font-weight:650;cursor:pointer}
+.fn-guide ol {padding-inline-start:20px;margin-bottom:0;max-width:98ch}
+.fn-guide li+li {margin-top:8px}

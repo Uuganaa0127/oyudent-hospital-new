@@ -88,13 +88,15 @@ def visit_time(value):
     except (OSError, OverflowError, ValueError):
         raise Problem('Check the appointment date and time zone.') from None
 
-def check_bookings(visits, previous):
+def check_bookings(visits, previous, doctors):
     """Compare the final branch schedule, including rows hidden from the client.
 
     check_visit locks existing times, people and durations. Old conflicts do
     not prevent unrelated edits, check-ins, cancellations or chart updates.
     """
-    fresh = visits.keys() - {v['id'] for v in previous}
+    # Restoring a missed booking must also recheck the released slot.
+    fresh = {k for k,v in visits.items() if v['stage']!='cancelled'} - {v['id'] for v in previous if not v.get('missed')}
+    fresh = {ident for ident in fresh if visits[ident]['stage'] != 'cancelled'}
     if not fresh:
         return
     slots = sorted((visit_time(v['start']), ident) for ident, v in visits.items()
@@ -107,8 +109,13 @@ def check_bookings(visits, previous):
         end = start + timedelta(minutes=row['minutes'])
         incoming = ident in fresh
         compare = latest if incoming else latest_new
-        for resource in (('dentist', row['dentist']), ('patient', row['patient'])):
+        resources = [('dentist', row['dentist']), ('patient', row['patient'])]
+        room = doctors[row['dentist']]['room'].strip().casefold()
+        if room:
+            resources.append(('chair', room))
+        for resource in resources:
             check(start >= compare.get(resource, start),
+                  'This chair is already booked at that time.' if resource[0] == 'chair' else
                   'This doctor or patient already has an appointment at that time.', 409)
             latest[resource] = max(latest.get(resource, end), end)
             if incoming:
@@ -142,6 +149,39 @@ def request_module():
         import doctor_requests
     return doctor_requests
 
+def passport_module():
+    if __package__:
+        from . import passports
+    else:
+        import passports
+    return passports
+
+def equipment_module():
+    if __package__:
+        from . import equipment
+    else:
+        import equipment
+    return equipment
+
+def equipment_available():
+    here = Path(__file__).resolve().parent
+    engine = here if (here / 'monitor.py').is_file() else here.parents[1] / 'equipment-monitor'
+    return all(p.is_file() for p in (here / 'equipment.py', here / 'service_alerts.py', here / 'care.py',
+                                      engine / 'monitor.py', engine / 'telegram_alerts.py'))
+
+def stop_equipment(database):
+    # Workstations which never accessed equipment do not need the monitoring runtime.
+    module = sys.modules.get((__package__ + '.' if __package__ else '') + 'equipment')
+    if module is not None:
+        module.shutdown(database)
+
+def floor_module():
+    if __package__:
+        from . import floorplans
+    else:
+        import floorplans
+    return floorplans
+
 def init(path):
     with closing(sqlite3.connect(path)) as db:
         db.executescript("""
@@ -155,6 +195,8 @@ def init(path):
           CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, date TEXT, user TEXT, branch INTEGER, action TEXT);
         """)
         request_module().init_requests(db)
+        floor_module().init(db)
+        passport_module().init(db)
         db.commit()
 
 def backup(database, destination):
@@ -183,7 +225,12 @@ def backup(database, destination):
                     copy.execute('SELECT 1 FROM sessions UNION ALL SELECT 1 FROM files WHERE scope IS NULL LIMIT 1').fetchone()):
                 raise sqlite3.DatabaseError('The backup failed verification.')
         # Publish atomically without replacing even a concurrently created file.
-        os.link(staged, target)
+        if os.name == 'nt':
+            # Same-volume rename on Windows fails if the destination exists
+            # and works on installations where creating hard links is denied.
+            os.rename(staged, target)
+        else:
+            os.link(staged, target)
 
 def password_hash(password, salt):
     return hashlib.pbkdf2_hmac('sha256',password.encode(),salt,600000)
@@ -238,6 +285,8 @@ def visible(data,role,patient,doctor_id=None):
             if patient is not None and v['patient'] != patient:continue
             if role=='doctor' and v['dentist']!=doctor_id:continue
             visit = v if clinician else dict(v, **VISIT_FIELDS)
+            if not clinician and role != 'reception':
+                visit.pop('missed', None)
             if role == 'reception':
                 visit['checkedInAt'] = v['checkedInAt']
                 # Share chair availability without sending clinical timing or
@@ -537,11 +586,21 @@ def validate(data, old=None):
     workforce.validate(data,old)
     coordination.validate(data,old)
     visits=keyed(data['visits'])
-    active_doctors, active_patients = set(), set()
+    # Allow legacy overlaps to be closed without blocking unrelated edits.
+    old_rooms = {d['id']: d.get('room','').strip().casefold() for d in old.get('doctors',[])}
+    previous_active = {v['id']:old_rooms.get(v['dentist']) for v in old.get('visits',[])
+                       if v['stage']=='arrived' and v.get('startedAt') is not None}
+    active_doctors, active_patients, active_rooms = set(), set(), {}
     for v in visits.values():
         fields(v,'service')
         check(v['stage'] in ('booked','arrived','finished','cancelled') and number(v['minutes']) in DURATIONS)
         date(v['start'])
+        if 'missed' in v:
+            check(v['missed'] is True and v['stage']=='cancelled' and
+                  all(v[k]==default for k,default in VISIT_FIELDS.items()),
+                  'Only unattended appointments can be marked missed.')
+            if not old:
+                check_missed_time(v)
         for name in ('checkedInAt','startedAt','endedAt'):
             if v[name] is not None:date(v[name])
         # A doctor's snapshot omits other schedules, so the client alone
@@ -549,11 +608,16 @@ def validate(data, old=None):
         if v['stage']=='arrived' and v['startedAt'] is not None:
             check(v['dentist'] not in active_doctors and v['patient'] not in active_patients,
                   'Finish the active treatment for this doctor or patient first.')
+            room = doctors[v['dentist']]['room'].strip().casefold()
+            ongoing = previous_active.get(v['id']) == room
+            check(not room or room not in active_rooms or (ongoing and active_rooms[room]),
+                  'Finish the active treatment in this chair first.',409)
+            active_rooms[room] = ongoing
             active_doctors.add(v['dentist'])
             active_patients.add(v['patient'])
         check(isinstance(v['examined'],list))
         for t in v['examined']:tooth(t)
-    check_bookings(visits, old.get('visits', []))
+    check_bookings(visits, old.get('visits', []), doctors)
     for row in data['entries']:
         fields(row,'service','lot material note')
         date(row['date'])
@@ -592,6 +656,26 @@ def validate(data, old=None):
         validate_attendance(data.get('attendance', []))
     if data.get('staffing') != old.get('staffing'):
         validate_staffing(data.get('staffing', []), old.get('staffing', []))
+
+def check_missed_time(visit):
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=visit['minutes'])
+    check(visit_time(visit['start']) <= cutoff,
+          'Wait until the appointment ends before marking it missed.', 409)
+
+def change_missed(prior, row, original, role):
+    """Use the existing cancelled stage so older clients still release the slot."""
+    check(role in ('admin', 'reception') and prior,
+          'Only reception or an administrator can correct an existing booking.', 403)
+    if prior.get('missed') is True:
+        check(row == dict(without(prior, 'missed'), stage='booked'),
+              'Restore the missed booking before checking in.', 403)
+        return dict(without(original, 'missed'), stage='booked')
+    check(prior['stage']=='booked' and row.get('missed') is True and
+          row == dict(prior, stage='cancelled', missed=True) and
+          all(original[k]==default for k,default in VISIT_FIELDS.items()),
+          'Mark only an unchanged booking with no check-in as missed.', 403)
+    check_missed_time(original)
+    return dict(original, stage='cancelled', missed=True)
 
 def check_visit(prior,row,reception):
     allowed = ('arrived','cancelled') if reception else ('arrived','cancelled','finished')
@@ -679,6 +763,14 @@ def merge_rows(db,branch,who,key,old,before,after,doctor_id):
     for ident,row in rows.items():
         previous=prior.get(ident)
         if previous==row:continue
+        if key=='visits' and ('missed' in row or (previous and previous.get('missed'))):
+            # Clients unaware of missed visits may omit the flag on round trips.
+            if previous and previous.get('missed') and row==without(previous,'missed'):
+                continue
+            full[ident] = change_missed(previous, row, full.get(ident), role)
+            audit(db, user, branch, ('Marked missed visit ' if row.get('missed') else
+                                     'Restored missed visit ') + str(ident))
+            continue
         if key=='coordination':
             if __package__:
                 from . import coordination
@@ -749,6 +841,10 @@ def save(db,branch,who,body,doctor_id):
         check(scope in scopes,'This account cannot change '+key+'.',403)
         updated[key]=merge_rows(db,branch,who,key,old,before,after,doctor_id)
         changed.append(key)
+    if 'doctors' in changed and floor_module().saved(db,branch,'clinic') is not None:
+        before=keyed(old['doctors'],doctors=True)
+        check(all(d['room']==before[d['id']]['room'] for d in updated['doctors']),
+              'Change chair assignments in Schedule → 3D chairs → Edit layout.',409)
     validate(updated,old)
     db.execute("UPDATE branches SET data=? WHERE id=?",
                (json.dumps({k:v for k,v in updated.items() if k not in SHARED}),branch))
@@ -938,15 +1034,15 @@ def briefing(db, branch, who, doctor_id, digest, mongolian):
     check(active and doctor_id==linked_doctor(db,who,branch), 'Sign in again to continue.', 401)
     return draft
 
-def api(db,method,path,headers,body,phone=None):
+def api(db,method,path,headers,body,phone=None,*,fiscal=False):
     try:
-        return dispatch(db,method,path,headers,body,phone)
+        return dispatch(db,method,path,headers,body,phone,fiscal=fiscal)
     except sqlite3.IntegrityError:
         raise Problem('That name is already in use.',409) from None
     except (KeyError,ValueError,IndexError,TypeError,AttributeError,OverflowError,RecursionError):
         raise Problem('Invalid record. Check the fields.') from None
 
-def dispatch(db,method,path,headers,body,phone=None):
+def dispatch(db,method,path,headers,body,phone=None,*,fiscal=False):
     route=method+' '+path
     if route=='GET status':
         return {'setup':not db.execute("SELECT 1 FROM accounts LIMIT 1").fetchone()}
@@ -993,14 +1089,87 @@ def dispatch(db,method,path,headers,body,phone=None):
         check(role in ('admin','doctor'),'Only administrators and doctors can access doctor requests.',403)
         return request_module().staff_requests(db,method,path,body,who,branch)
     doctor_id=linked_doctor(db,who,branch)
+    can_monitor=bool(admin or role=='lab' or (role=='doctor' and doctor_id))
+    can_supply=bool(admin or role=='stock' or (role=='doctor' and doctor_id))
     if route=='GET state':
         rev,data=snapshot(db,branch)
+        monitor=can_monitor and equipment_available()
         return dict(revision=rev,doctorId=doctor_id,clinic=visible(data,role,who['patient'],doctor_id),
+          floors=floor_module().visible(db,branch,data,role,doctor_id),
+          equipmentAvailable=monitor,
+          careAvailable=monitor and Path(__file__).with_name('care.py').is_file(),
+          overviewAvailable=(can_monitor or can_supply) and equipment_available(),
+          supplyAvailable=can_supply and Path(__file__).with_name('supply.py').is_file(),
+          financeAvailable=role in ('admin','billing') and Path(__file__).with_name('finance.py').is_file(),
+          hrAvailable=admin and Path(__file__).with_name('hr.py').is_file(),
           doctorRequests=request_module().visible_requests(db,who,branch) if role in ('admin','doctor') else [],
           accounts=[dict(r) for r in db.execute('SELECT user,role,branch,patient,active FROM accounts ORDER BY user')] if admin else [],
           branches=[dict(r) for r in db.execute('SELECT id,name FROM branches WHERE id=? OR ? ORDER BY id',(branch,admin))],
           events=[dict(r) for r in db.execute('SELECT date,user,action FROM events WHERE branch=? ORDER BY id DESC LIMIT 40',(branch,))] if admin else [])
     check(role!='doctor' or doctor_id,'Approve your doctor invitation first.',403)
+    if path=='floorplans':
+        return floor_module().staff(db,method,body,who,branch,doctor_id)
+    if route=='GET overview':
+        check(can_monitor or can_supply, 'This account has no service summaries.', 403)
+        check(equipment_available(), 'Service summaries are unavailable on this host.',503)
+        return equipment_module().overview(db,branch,can_monitor,can_supply)
+    if path=='hr':
+        check(admin,'No HR access.',403)
+        if __package__:
+            from . import hr
+        else:
+            import hr
+        return hr.staff(db,method,body,who,branch)
+    if path in ('finance','finance-codes','finance-pos','finance-tin'):
+        check(admin or role=='billing','No Finance access.',403)
+        if __package__:
+            from . import finance, ebarimt
+        else:
+            import finance, ebarimt
+        if path=='finance':
+            return finance.staff(db,method,body,who,branch,allow_send=fiscal,digest=digest)
+        if path=='finance-tin':
+            check(admin and fiscal and method=='POST','Use the local Hospital administrator account.',403)
+            check(isinstance(body,dict) and set(body)=={'registration'},'Provide the business registration only.')
+            db.commit()
+            try:
+                return ebarimt.merchant_tin(body['registration'])
+            except ValueError as exc:
+                raise Problem(str(exc),422) from None
+        check(admin and method=='GET','Only administrators can check fiscal settings.',403)
+        if path=='finance-codes':
+            db.commit()
+            return ebarimt.lookup()
+        check(fiscal,'The local POS check is available on the registered Hospital host.',403)
+        settings=finance.settings_for(db,branch)
+        check(settings,'Save the merchant settings first.')
+        db.commit()
+        return ebarimt.info(settings)
+    if path=='supply':
+        check(can_supply,'This account cannot access Smart Supply.',403)
+        check(Path(__file__).with_name('supply.py').is_file(), 'Smart Supply is not installed.',503)
+        if __package__:
+            from . import supply
+        else:
+            import supply
+        result = supply.staff(db,method,body,who,branch)
+        module = sys.modules.get((__package__ + '.' if __package__ else '') + 'equipment')
+        if module:
+            result['lowReferences'] = module.stock_references(db, branch, method=='GET')
+        return result
+    if path in ('equipment','care'):
+        check(can_monitor, 'This account cannot access equipment.',403)
+        check(equipment_available(), 'Equipment is not installed on this hospital host.', 503)
+        if path=='care':
+            check(Path(__file__).with_name('care.py').is_file(), 'Equipment Care is not installed.',503)
+            if __package__:
+                from . import care
+            else:
+                import care
+            return care.staff(db,method,body,who,branch)
+        return equipment_module().staff(db,method,body,who,branch)
+    if path=='passports' or path.startswith('passports/'):
+        return passport_module().staff(db,method,path,body,who,branch,doctor_id,phone)
     if route=='POST study':
         check(admin or role=='doctor','Only clinical staff can sign a studio review.',403)
         return append_study(db,branch,who,body)
@@ -1066,7 +1235,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Length',str(len(payload)))
         self.send_header('Cache-Control','no-store')
         self.send_header('X-Content-Type-Options','nosniff')
-        if self.headers.get('Origin') in ('http://127.0.0.1:8791','http://localhost:8791'):
+        if self.headers.get('Origin') in getattr(self.server,'local_origins',('http://127.0.0.1:8791','http://localhost:8791')):
             self.send_header('Access-Control-Allow-Origin',self.headers['Origin'])
             self.send_header('Access-Control-Allow-Headers','Authorization, Content-Type, X-Oyudent-Branch')
             self.send_header('Access-Control-Allow-Methods','GET, POST, DELETE, OPTIONS')
@@ -1076,7 +1245,7 @@ class Handler(BaseHTTPRequestHandler):
     def handle_request(self):
         try:
             check(self.headers.get('Host')=='127.0.0.1:'+str(self.server.server_port),'Local requests only.',403)
-            check(self.headers.get('Origin') in (None,'http://127.0.0.1:8791','http://localhost:8791'),
+            check(self.headers.get('Origin') in (None,*getattr(self.server,'local_origins',('http://127.0.0.1:8791','http://localhost:8791'))),
                   'Open the Flutter web app at http://127.0.0.1:8791.',403)
             check(self.path.startswith('/api/'))
             if self.command=='OPTIONS':return self.respond(200,{})
@@ -1091,7 +1260,13 @@ class Handler(BaseHTTPRequestHandler):
                 with db:
                     if self.command!='GET': db.execute('BEGIN IMMEDIATE')
                     else: db.execute('BEGIN')
-                    answer=api(db,self.command,self.path[5:],self.headers,payload,getattr(self.server,'phone',None))
+                    answer=api(db,self.command,self.path[5:],self.headers,payload,getattr(self.server,'phone',None),
+                               fiscal=bool(getattr(self.server,'fiscal',False) and self.client_address[0]=='127.0.0.1'))
+                    if self.command=='GET' and self.path=='/api/passports':
+                        # Only the host can select the read-only certificate listener.
+                        origin = getattr(self.server, 'passport_origin', None)
+                        if origin:
+                            answer['baseUrl'] = origin
             self.respond(200,answer)
         except Problem as err:self.respond(err.status,dict(error=str(err)))
         except sqlite3.IntegrityError:self.respond(409,dict(error='That name is already in use.'))

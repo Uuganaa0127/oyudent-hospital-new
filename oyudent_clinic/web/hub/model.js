@@ -34,9 +34,13 @@ function matches(p,s){
  const k=s.trim().toLowerCase();
  return !k||[p.name,chart(p.id),p.phone].some(x=>x.toLowerCase().includes(k))||(/^[+()\s0-9-]+$/.test(k)&&k.replace(/\D/g,'')&&p.phone.replace(/\D/g,'').includes(k.replace(/\D/g,'')));
 }
-function collision(v,rows){
+function sameRoom(c,a,b){
+ const room=id=>c.doctors.find(d=>d.id===id)?.room?.trim().toLowerCase();
+ return !!room(a)&&room(a)===room(b);
+}
+function collision(v,rows,c){
  const start=Date.parse(v.start);
- return rows.some(r=>v.id!==r.id&&r.stage!=='cancelled'&&(v.patient===r.patient||v.dentist===r.dentist)&&start<Date.parse(r.start)+r.minutes*60000&&Date.parse(r.start)<start+v.minutes*60000);
+ return rows.some(r=>v.id!==r.id&&r.stage!=='cancelled'&&(v.patient===r.patient||v.dentist===r.dentist||(c&&sameRoom(c,v.dentist,r.dentist)))&&start<Date.parse(r.start)+r.minutes*60000&&Date.parse(r.start)<start+v.minutes*60000);
 }
 const permissions={
  admin:'patients visits entries history files plans employees staffing attendance leaveRequests lab stock usage invoices payments',
@@ -55,7 +59,7 @@ function apply(c,changes,role,doctorId){
    if(i>=0&&['entries','files','history','payments','usage','invoices'].includes(k))throw Error('Record is locked.');
    if(k==='visits'){
     if(role==='doctor'&&(i<0||row.dentist!==doctorId))throw Error('Choose your own checked-in appointment.');
-    if(i<0&&collision(row,rows))throw Error('This doctor or patient already has an appointment at that time.');
+    if((i<0||previous[i].missed&&row.stage==='booked')&&collision(row,rows,c))throw Error('This doctor, chair or patient already has an appointment at that time.');
     if(row.stage==='arrived'&&row.startedAt&&rows.some(r=>r.id!==row.id&&r.stage==='arrived'&&r.startedAt&&(r.dentist===row.dentist||r.patient===row.patient)))throw Error('Finish the current treatment first.');
    }
    if(i<0)rows.push(row);else rows[i]=row;

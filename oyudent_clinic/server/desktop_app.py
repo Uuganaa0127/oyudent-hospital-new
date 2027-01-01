@@ -12,7 +12,9 @@ HERE=Path(__file__).resolve().parent
 ROOT=HERE.parent
 sys.path.insert(0,str(HERE))
 import chairs
+import certificate
 import desktop
+import hospital
 import preview
 import stations
 
@@ -47,9 +49,17 @@ def publish(stack,database,ip):
     return server.phone
 
 
+class SampleWeb(preview.Preview, hospital.Handler):
+    """An isolated loopback origin for both sample UI and sample API."""
+    def do_GET(self):
+        if self.path.startswith('/api/'):
+            return hospital.Handler.handle_request(self)
+        return preview.Preview.do_GET(self)
+
+
 def main(args):
     mode=args[0]
-    if mode not in ('local','main','join','demo','--check'):
+    if mode not in ('local','main','join','demo','passports','tour','--check'):
         raise ValueError('Invalid mode')
     preview.WEB=(ROOT/'web').resolve()
     if not all((preview.WEB/f).is_file() for f in ('index.html','main.dart.js','assets/assets/studios/splint.html','assets/assets/studios/ortho.html')):
@@ -58,8 +68,31 @@ def main(args):
         desktop.check()
         return 0
     with ExitStack() as stack:
-        stack.enter_context(serving(ThreadingHTTPServer((preview.HOST,preview.PORT),preview.Preview)))
-        if mode=='join':
+        if mode=='tour':
+            from tour import open_sample
+            sample, demo_secret = open_sample(DATA / 'SampleClinic')
+            hospital.init(sample)
+            stack.callback(hospital.stop_equipment,sample)
+            if sample.with_name(sample.name+'.equipment').is_dir() and hospital.equipment_available():
+                hospital.equipment_module().restore(sample)
+            web=ThreadingHTTPServer(('127.0.0.1',0), SampleWeb)
+            web.database=sample
+            web.local_origins=('http://127.0.0.1:'+str(web.server_port),)
+            web.passport_origin=web.local_origins[0]
+            stack.enter_context(serving(web))
+            print('READY TOUR '+str(web.server_port)+' '+demo_secret,flush=True)
+            sys.stdin.buffer.readline()
+            return 0
+        web=stack.enter_context(serving(ThreadingHTTPServer((preview.HOST,preview.PORT),preview.Preview)))
+        if mode=='passports':
+            # Only the fictional database prepared for the desktop preview.
+            sample = ROOT / 'preview-data' / 'preview.sqlite'
+            if not sample.is_file():
+                raise ValueError('Create the fictional preview first.')
+            origin = stack.enter_context(certificate.lan_server(sample, args[1] if len(args)>1 else None))
+            stack.enter_context(desktop.serve(sample,8795,passport_origin=origin))
+            web.database=sample
+        elif mode=='join':
             ip,trust=stations.load_connection(args[1])
             code,kind,body=stations.remote(ip,trust,'GET','/api/status',{},None)
             if code!=200 or json.loads(body).get('setup') is not False:
@@ -77,7 +110,8 @@ def main(args):
                     print('ERROR SETUP',flush=True)
                     return 1
                 phone=publish(stack,database,args[1])
-            stack.enter_context(desktop.serve(database,8795,phone))
+            stack.enter_context(desktop.serve(database,8795,phone,fiscal=mode in ('local','main')))
+            web.database=database
         print('READY',flush=True)
         # The shell owns this pipe. Its closure ends both servers even if it crashes.
         sys.stdin.buffer.readline()

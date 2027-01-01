@@ -2,15 +2,97 @@
 
 Use version 1.0.1 on the main PC and all workstations. Close the old test app and back up its profile before switching. Extract to a fresh directory. Existing test workspaces use the same storage location.
 
-## Patient 360
+## Clinic and lab floor plans
 
-Open **Oyudent-Hospital.exe**. Choose the demo, local clinic, main server or workstation. Start with Overview, Patients and Dental studios. In the patient chart, choose Files & studios to open a selected case. All Flutter apps opens the existing hospital modules in the same window. Finish edits before switching. Shared accounts must sign in again.
+Run **Start-3D-Test.cmd** from the extracted Windows folder to open the sample chair map. It keeps fictional data in a separate local profile beside the app. Use the regular Hospital launcher for a shared clinic. Only administrators can change a branch layout.
 
-Update the main computer first. For a patient-linked photo or STL, choose **Review for chart** inside the studio and confirm the source before saving.
+1. Open **Schedule → 3D chairs → Edit layout**. Set the room size in metres, draw walls and add chairs. Drag or rotate an item, change its type and assign a dentist. Select a wall or chair to edit or remove it. Use **Save layout** to apply the plan. Move a dentist with upcoming bookings to a replacement chair before removing the old one.
+2. Select a chair to see the current visit status separately from the booking time you are exploring. A scheduled or checked-in patient may still be outside the room. **Mark occupied** and **Mark empty** record a staff check for 30 minutes. **Use schedule** clears the check. A staff check never changes a booking or finishes treatment. The map does not use room cameras.
+3. Register machines under **Equipment → Add equipment**. In **Equipment → 3D lab → Edit layout**, choose a machine, click **Place machine** and save. Removing a machine from the plan keeps its equipment record. The sample uses simulated readings. On the host, configure equipment status files for real readings. Missing data is shown separately from an idle machine.
 
-Read the [1.0.1 guide](docs/HOSPITAL-1.md), [clinical measurement limits](docs/RIM-ALIGNMENT.md), [STL review](docs/PRECISION.md) and [operations instructions](docs/OPERATIONS.md). Use fictional data only. A resource refresh built from the 0.3.0 installer preserves that original executable and its title bar. The startup screen and Patient 360 show the workspace version.
+## Patient registration and attendance
 
-## All Flutter apps
+1. Open **All patients → Add patient** and enter phone number and name. Follow a matching phone number to an existing chart or confirm the number is shared.
+2. Clinicians can use **Edit profile** for medical history and **Chart & notes → Clinical note → Check-up** to add a signed note after registration.
+3. Reception and administrators can select **Mark missed** after an unchecked booking ends. Use **Undo missed** to restore it if the slot is still available. A missed visit requires staff confirmation. Rescheduling and cancellation do not count against attendance.
+4. Open **Attendance history** on the patient chart to review the dates. The percentage is completed visits divided by completed plus confirmed missed visits. Doctors see only their own appointments. In a fresh sample, **Ariunaa Bold** has one completed and one missed visit.
+
+## Finance and phone alerts
+
+Open **Try sample clinic** to test without touching a clinic profile. The new sample includes four invoices, three payments, a supplier bill and a paid expense. Existing samples keep their own data. **Start-Phone-Test.cmd** opens a separate test profile beside the extracted package. Close any other Hospital window before switching.
+
+1. Open **Equipment → Phone alerts → Wi-Fi display → Pair a phone**. Scan within five minutes on the same trusted network. Keep the page open for live updates. The sample starts with one maintenance reminder and two low-stock alerts. The displayed address without the QR fragment checks connectivity only. A page request can come from a scanner preview. Look for **Phone paired**.
+2. Open **Finance** as Administrator or Finance staff. Use **Collections** to review installments and open a chart. **Expenses** records paid purchases or supplier bills with partial settlements. **Reports** exports the cashbook. **Journal** shows gross debits and credits before tax adjustments.
+3. Use **Taxes** for monthly VAT reconciliation and 2027 estimates. Enter verified taxable income, deductible input VAT, insurance bases and health rates. These estimates exclude special regimes, credits and annual return adjustments. Confirm the applicable treatment with your accountant.
+4. On the real local Hospital host, an administrator can use **Finance → Setup** to retrieve a company TIN from eBarimt with its registration number, load the district and tax product lists, and check the registered local PosAPI installation. Verify the seven-digit service classification separately. A legal article number does not identify an eBarimt tax product. Enter only the codes that apply to the sale.
+5. **eBarimt** supports fully paid, domestic consumer service invoices with one classification and one tax treatment, inclusive of any VAT. Use reconciled cash, card or bank payments. Separate mixed sales before entry. Product sales, city-tax sales, B2B receipts, partial-payment issuance, refunds and tax return filing require a separate approved workflow.
+6. Review the paid invoice, prepare a draft, then queue it. Only an administrator on the real host can confirm sending to the local POS. The sample cannot issue receipts. A POS receipt ID confirms local issuance. Verify government delivery separately in your POS system. If a reply is lost, reconcile the record there before taking any further action. The receipt QR and lottery number appear only on the issue screen.
+
+## HR and doctor invitations
+
+Open **Start-Finance-Test.cmd** in the extracted folder to land on Finance. Switch to **HR** in the bottom menu as Administrator. The sample is fictional. A fresh sample includes three employees, a leave request, shifts and a draft payslip.
+
+1. Open **HR → Doctors → Invite doctor**. Select an unlinked booking profile only after checking the doctor's identity. Its existing bookings will follow that login. Otherwise choose **Create a new profile**. Existing accounts receive an invitation in Hospital. For a new username, copy the private code once and share it directly with that person. It expires after 72 hours. Cancel and reissue lost codes.
+2. To try both sides in the same sample, click **Administrator** at the top and choose **Join with code**. On a shared installation use the same clinic's sign-in screen. Confirm contact details and specialty, accept, create a password and sign in. Existing users sign in to review their inbox. Doctors see their own appointments. The clinic's existing shared clinical chart permissions still apply.
+3. **HR → Staff** links approved doctors to employment records. **Employment** sets dates, rate, annual leave and license expiry. **Profile** stores department and onboarding details. Use **Leave**, **Doctor shifts** and **Time log** for attendance and requests. Ending employment does not automatically revoke login access. Disable the account separately.
+4. Review hours, rates and manually entered deductions in **Payroll** before approval. Record payment only after the actual bank transaction. CSV and printed payslips contain sensitive employment data. The payroll register does not transfer funds, calculate statutory withholding, post to the Finance journal or submit returns.
+
+For live configuration consult the [ITC PosAPI guide](https://developer.itc.gov.mn/docs/ebarimt-api/9ebc8iaq69ipw-posapi-3-0-sistemijn-zaavar). Ask your operator to link the assigned POS and company TIN. Approve the incoming PosAPI request in your business eBarimt account. Use **Finance → Setup → Load official codes** for district and tax product suggestions. Confirm the separate seven-digit classification and VAT treatment with your accountant. If government lookups fail, wait for a verified list before issuing a receipt.
+
+## Start Oyudent Hospital
+
+Extract the entire folder and open **Oyudent-Hospital.exe**. This is the only staff application. The files under runtime and server are support files. Keep them together.
+
+- Choose **Try sample clinic** for an isolated practice workspace with four chairs, example patients, lab cases and passports. Click the role name in the top bar to switch between Administrator, Reception, Dentist, Laboratory, Billing and Inventory. Sample records persist locally. Use fictional data only.
+- Choose **Open Hospital** for the existing local Hospital profile. For a shared clinic, open **Clinic network setup** and select the main server or connect a workstation. Update the host and workstations together. Sign in with a clinic account.
+- **Previous offline demo** retains access to the older browser-stored sample. The separate chair prototype's fictional visits and external monitor configuration are not imported. Do not copy prototype data into a clinic database.
+
+### Book a visit
+
+Open **3D chairs** or **Schedule**. The map uses your current branch’s dentists and assigned rooms. An unassigned dentist has their own schedule. Drag to rotate or use the plan view. Choose a time and service or open **AI Secretary** with Ctrl J. Try “Earliest cleaning tomorrow morning” or “Маргааш 10:00 цагт Ану эмчид зөвлөгөө авах”. The assistant works locally. Review the patient, dentist, time and duration. The visit is saved only after confirmation.
+
+Switch to **Agenda** to check in, reschedule or cancel a visit. Rescheduling keeps the cancelled original and the new booking in the same save. Reception has **All patients** and a waiting list. A linked dentist sees their own appointments. Select **Passports** to work with the signed-in lab and warranty tools.
+
+### Monitor equipment
+
+Use the bottom bar to switch between departments. On narrower windows, **More** holds the remaining destinations. Home shows today's work and live status. Select a machine reading to open that machine.
+
+As Administrator, go to **Equipment → Add equipment**. Enter a unique name and select a mill, printer, furnace or other equipment. Choose **Simulation** to test a cycle, or **Read-only file** for a machine that exports compatible status data. Give each machine its own local file on the host. Then open **Equipment Care**, choose the new machine and add a maintenance plan. Add a new record for a replacement machine so that earlier cycles and service logs stay with the original.
+
+Minimize Hospital to keep monitoring. Closing the main host stops monitoring and alerts. Lab staff can run simulations, linked dentists have read-only access, and administrators configure sources and alerts.
+
+Each device starts in simulation. For actual readings, an administrator can select a local JSON export on the host computer. See docs/machine-example.json for the format. The exporter must provide a unique run ID and a current timestamp with a time zone. Readings older than 90 seconds are unavailable. Never put patient details in equipment names, files or job IDs. A vendor adapter is required if the machine does not export this format.
+
+### Set up phone notifications
+
+In **Equipment → Phone alerts**, turn on **Maintenance due** and **Low stock**. Both are selected for new profiles. If a Telegram bot was already connected before this update, enable these switches explicitly. An enabled switch requires a paired phone channel. Select the correct branch before pairing.
+
+- For the **Wi-Fi display**, choose the computer's private network address and **Pair a phone**. Scan its one-use QR within five minutes on the same trusted private network. Keep the page open and the phone awake. The display is read-only and uses local HTTP. Pair again after restarting the host.
+- For **Telegram** background messages, enter a dedicated bot token inside Equipment. Scan its QR and press Start in a private bot chat. This contacts Telegram. Keep the code private. Use Disconnect to revoke pairing. Alerts can share the device type and number, event, mode, time, a short stock reference, quantity and minimum. Keep names and patient details out of equipment exports.
+
+A service reminder appears when either maintenance interval is reached. Record completed work to clear it. Stock alerts count available units across unexpired lots of the same material and unit. An alert appears at or below the highest minimum for that group. Search for its six-character reference in **Smart Supply**. A pending order does not clear a shortage. Receiving enough stock to rise above the minimum clears it. Continued shortages keep the same ID. A later shortage starts a new alert.
+
+The main Hospital database and the per-branch equipment folder are separate on disk. Back up the adjacent .equipment directory as well as the clinic database with the host stopped. The standard database backup alone omits equipment data. Stored Telegram credentials are protected by the current Windows account.
+
+### Equipment Care
+
+Open **Equipment Care** from the bottom bar or the selected machine. Administrators and lab staff can set maintenance intervals in days, completed cycles or both. Use the equipment manufacturer's schedule. Recording completed service restarts the interval. Linked dentists can also report issues. Keep patient details out of all equipment records.
+
+Care records follow the branch, machine slot and source mode. File monitoring uses the completed jobs observed by the monitor. It cannot infer cycles that happened before monitoring began. Simulated cycles and plans stay separate from file readings. If you replace a physical machine in the same slot, review the existing history and create new plans for the replacement. Back up the equipment folder together with the Hospital database to retain cycle counts.
+
+### Smart Supply
+
+Open **Smart Supply** to review usable lots, expiration dates and suggested quantities. The forecast uses the previous 28 days of recorded consumption, the selected planning period and minimum stock. Open requests and unreceived quantities are shown separately from stock on hand. Use the stock lots view to record consumption or corrections.
+
+Linked dentists, inventory staff and administrators can request supplies. An administrator approves the request. Inventory staff or administrators then record the supplier and expected arrival. This records a purchase arranged outside Hospital. Hospital never sends a purchase order or payment. For each delivery, enter the received quantity, lot and expiry. A partial receipt keeps the balance open. Each receipt updates the same inventory and movement history used by Operations.
+
+In a fresh **Try sample clinic** workspace, review the overdue mill plan, a printer issue and the pending glove request. Older samples keep their existing records.
+
+**Settings → Advanced workspace** retains the older specialist views. Finish edits before switching. All integrated modules share one Hospital session.
+
+Read the [Hospital guide](docs/HOSPITAL-1.md), [clinical measurement limits](docs/RIM-ALIGNMENT.md), [STL review](docs/PRECISION.md) and [operations instructions](docs/OPERATIONS.md). Use fictional data only.
+
+## Advanced workspace
 
 - **Apps** shows work due, appointments and staff alerts for your access level. Press Ctrl+K or ⌘K on Mac to search from Apps. Enter opens a single result. Escape clears the search.
 - **Workforce** lets administrators manage employees, contract and license alerts, leave and gross pay estimates. The leave shortcut opens pending decisions. Approved leave affects shift coverage without cancelling bookings.

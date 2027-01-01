@@ -99,7 +99,7 @@ function shell({remote=false,source=photo,request=fetch}={}){
  // Suppress the transient notification timer without suppressing API timeouts.
  w.setTimeout=(cb,ms)=>ms===4700?null:setTimeout(cb,ms);
  w.window=w;vm.createContext(w);
- for(const n of ['qr','ops','model','studies','studios','app'])vm.runInContext(code(n),w);
+ for(const n of ['qr','ops','model','studies','studios','passports','directory','launcher','app'])vm.runInContext(code(n),w);
  const click=(a,id='')=>nodes.desk.onclick({target:{closest:()=>({dataset:{do:a,id:String(id)},closest(){return null}})}});
  async function open(tool='rim',view='left'){
   await click('patient',1);await click('tab','files');

@@ -35,7 +35,7 @@ def package(base, output):
     version = json.loads(files['web/version.json'])
     version.update(version='1.0.1', build_number='9')
     files['web/version.json'] = json.dumps(version, separators=(',', ':')).encode()
-    for name in list(files):
+    for name in [*files, 'server/passports.py', 'server/certificate.py']:
         if name.startswith('server/'):
             files[name] = (SOURCE / name).read_bytes()
     for name in ['HOSPITAL-1.md', 'RIM-ALIGNMENT.md', 'OPERATIONS.md', 'PRECISION.md', 'MAC-INTEGRATED.md']:

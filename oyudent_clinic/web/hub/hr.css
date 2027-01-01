@@ -1,0 +1,56 @@
+.hr-space,.hr-modal{color:var(--ink);font-size:14px;line-height:1.5}
+.hr-space{display:grid;gap:14px;min-width:0;grid-template-columns:minmax(0,1fr)}
+:is(.hr-space,.hr-modal) :is(.hrow,.hr-tabs,.hr-item .actions,.hrow .actions),.hr-modal .actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+:is(.hr-space,.hr-modal) .hrow{justify-content:space-between}
+.hr-space .heading{position:static;background:none;padding:0;height:auto;border:0;box-shadow:none}
+.hr-space .heading h1{font-size:clamp(21px,3vw,28px);letter-spacing:-.6px;margin:0}
+.hr-space .hr-tabs{position:static;justify-content:flex-start;overflow:visible;height:auto;background:none;width:auto;padding:0;border:0;box-shadow:none}
+:is(.hr-space,.hr-modal) .hbtn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;width:auto;padding:9px 14px;background:var(--card);border:1px solid var(--line);border-radius:11px;color:var(--ink);font:600 13px/1.35 Inter,system-ui,sans-serif;cursor:pointer;transition:background .14s ease}
+:is(.hr-space,.hr-modal) .hbtn:hover{background:var(--hover);border-color:var(--accent)}
+:is(.hr-space,.hr-modal) .hbtn:is([aria-current],.primary){background:var(--accent);border-color:var(--accent);color:white}
+:is(.hr-space,.hr-modal) .hbtn:is([aria-current],.primary):hover{background:var(--accent2)}
+:is(.hr-space,.hr-modal) .hbtn:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.hr-space .hr-status{color:var(--accent2);font-size:13px;font-weight:600}
+.hr-space .hr-status:empty{display:none}
+.hr-host{min-width:0}
+.hr-host>:is(.hr-card,.hr-stats)+.hr-card{margin-top:14px}
+.hr-card,.hr-modal,.hr-stats{border:1px solid var(--line);padding:clamp(14px,2vw,24px);border-radius:18px;background:var(--card);box-shadow:0 4px 12px #152a4605}
+.hr-card h2,.hr-modal h2{font-size:18px;letter-spacing:-.25px;margin:0;overflow-wrap:anywhere}
+.hr-card>.hrow{margin-bottom:12px}
+.hr-stats{display:flex;gap:14px;flex-wrap:wrap;background:var(--tint);border:none;box-shadow:none}
+.hr-stats>div{display:flex;flex-direction:column-reverse;flex:1 1 130px;gap:3px}
+.hr-stats b{font-size:clamp(17px,2vw,22px);color:var(--accent2);letter-spacing:-.6px;line-height:1.25;overflow-wrap:anywhere}
+:is(.hr-card,.hr-modal,.hr-stats) small{display:block;font-size:12px;color:var(--muted)}
+.hr-item{display:grid;grid-template-columns:minmax(135px,1.6fr) 1.2fr 1fr auto;gap:12px;align-items:center;border-top:1px solid var(--line);padding:16px 0;overflow-wrap:anywhere}
+.hr-item .actions{grid-column:-2/-1}
+:is(.hr-space,.hr-modal) button[data-hr]{white-space:normal;overflow-wrap:anywhere}
+.hr-item:last-child{padding-bottom:0}
+.hr-note{font-size:13px;color:var(--muted);margin:10px 0;overflow-wrap:anywhere}
+.hr-modal{width:min(580px,94vw);max-height:90dvh;overflow:auto;margin:auto;box-shadow:0 24px 84px #16335533}
+.hr-modal::backdrop{background:#13283977;backdrop-filter:blur(4px)}
+.hr-modal form{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.hr-modal .pair{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr));overflow-wrap:anywhere}
+.hr-modal [role=alert]{color:var(--alert);font-weight:600}
+.hr-modal [role=alert]:empty{display:none}
+:is(.hr-modal,.hr-card) label{display:grid;gap:5px;font-size:12px;font-weight:600;min-width:0}
+:is(.hr-modal,.hr-card) :is(input,select){box-sizing:border-box;display:block;min-width:0;width:100%;min-height:41px;border:1px solid var(--line);border-radius:10px;padding:9px 10px;background:var(--bg);color:var(--ink);font:400 14px/1.4 Inter,system-ui,sans-serif}
+.hr-card>label{margin:16px 0}
+.hr-card>.hrow .actions{align-items:end}
+@media(max-width:940px){
+ .hr-item{grid-template-columns:1.5fr 1fr 1fr}
+ .hr-item .actions{grid-column:1/-1}
+}
+@media(max-width:580px){
+ .hr-modal .pair{grid-template-columns:minmax(0,1fr)}
+ .hr-item{grid-template-columns:1fr 1fr}
+ .hr-item>div:first-child{grid-column:1/-1}
+ .hr-space .hr-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .hr-space .hr-tabs .hbtn{padding:8px}
+ .hr-stats>div{flex-basis:110px}
+}
+@media print{
+ body:has(dialog.hr-modal[open])>*:not(dialog.hr-modal){display:none!important}
+ dialog.hr-modal[open]{position:static!important;margin:0!important;width:100%!important;max-height:none!important;border:none;box-shadow:none;overflow:visible}
+ .hr-modal::backdrop{background:white}
+ .hr-modal .actions,.hr-modal button.hbtn{display:none!important}
+}

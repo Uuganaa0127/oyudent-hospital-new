@@ -96,6 +96,16 @@
 
 # Clinic source and synthetic examples. Keep local case data outside Git.
 !/oyudent_clinic/
+!/chair-booking-demo/
+!/equipment-monitor/
+/equipment-monitor/build-desktop/
+/equipment-monitor/__pycache__/
+/equipment-monitor/*.sqlite*
+/equipment-monitor/*.log
+/equipment-monitor/*.zip
+/chair-booking-demo/build-phase2/
+/chair-booking-demo/build-desktop/
+/chair-booking-demo/test-render/
 /oyudent_clinic/**/__pycache__/
 /oyudent_clinic/**/.env*
 /oyudent_clinic/**/*.db*

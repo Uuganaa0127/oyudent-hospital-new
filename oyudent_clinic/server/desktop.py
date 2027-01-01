@@ -16,12 +16,16 @@ import hospital
 
 
 @contextmanager
-def serve(database, port, phone=None):
+def serve(database, port, phone=None, *, passport_origin=None, fiscal=False):
     with ThreadingHTTPServer(('127.0.0.1', port), hospital.Handler) as server:
         database.parent.mkdir(parents=True, exist_ok=True)
         hospital.init(database)
+        if database.with_name(database.name + '.equipment').is_dir() and hospital.equipment_available():
+            hospital.equipment_module().restore(database)
         server.database = database
         server.phone = phone
+        server.passport_origin = passport_origin
+        server.fiscal = fiscal
         worker = Thread(target=server.serve_forever, args=(0.1,), daemon=True)
         worker.start()
         try:
@@ -29,6 +33,7 @@ def serve(database, port, phone=None):
         finally:
             server.shutdown()
             worker.join()
+            hospital.stop_equipment(database)
 
 
 def check():

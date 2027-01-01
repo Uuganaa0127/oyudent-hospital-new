@@ -45,7 +45,7 @@ def _row(db, item):
         status = 'expired'
     branch = db.execute('SELECT name FROM branches WHERE id=?', (item['branch'],)).fetchone()
     return dict(id=item['id'], user=item['user'], branch=item['branch'], branchName=branch[0],
-                mode=item['mode'], status=status, created=_stamp(item['created']),
+                mode=item['mode'], status=status, doctorId=item['doctor_id'], created=_stamp(item['created']),
                 expires=_stamp(item['expires']), **json.loads(item['profile']))
 
 
@@ -73,18 +73,35 @@ def _changed(db, actor, branch, event):
     h.audit(db, actor, branch, event)
 
 
-def _new(db, body, who, branch):
+def _profile(body):
     profile = {}
     for key, limit in zip(PROFILE, (120, 120, 80, 40, 254)):
         value = body.get(key, '')
         h.check(isinstance(value, str) and len(value) <= limit and
                 all(c.isprintable() for c in value), DETAILS)
         profile[key] = value.strip()
+    h.check(not profile['email'] or re.fullmatch(r'[^@\s]+@[^@\s]+', profile['email']),
+            'Enter a valid email address or leave it blank.')
+    return profile
+
+
+def _new(db, body, who, branch):
+    doctor_id = body.get('doctorId') or None
+    if doctor_id is not None:
+        h.check(isinstance(doctor_id, str), DETAILS)
+        data = json.loads(db.execute('SELECT data FROM branches WHERE id=?', (branch,)).fetchone()[0])
+        target = next((d for d in data['doctors'] if d['id'] == doctor_id), None)
+        h.check(target, 'Choose a doctor in this branch.', 409)
+        taken = db.execute("""SELECT 1 FROM doctor_requests WHERE branch=? AND doctor_id=?
+            AND (status='approved' OR (status='pending' AND expires>?))""",
+            (branch, doctor_id, time.time())).fetchone()
+        h.check(not taken, 'This doctor already has a login or a pending invitation.', 409)
+        body = dict(target, **body)
+        body.update(name=target['name'], room=target.get('room', ''))
+    profile = _profile(body)
     username = h.text(body.get('user')).strip()
     h.check(profile['name'] and 2 <= len(username) <= 64 and username.isprintable(),
             'Enter a doctor name and a username of 2–64 characters.')
-    h.check(not profile['email'] or re.fullmatch(r'[^@\s]+@[^@\s]+', profile['email']),
-            'Enter a valid email address or leave it blank.')
     account = db.execute('SELECT * FROM accounts WHERE user=?', (username,)).fetchone()
     if account:
         h.check(account['active'] and account['role'] == 'doctor' and account['branch'] == branch,
@@ -98,10 +115,10 @@ def _new(db, body, who, branch):
     code = None if account else secrets.token_urlsafe(24)
     now = int(time.time())
     new_id = db.execute("""INSERT INTO doctor_requests
-        (branch,user,profile,mode,status,created,expires,code_digest)
-        VALUES(?,?,?,?,'pending',?,?,?)""",
+        (branch,user,profile,mode,status,created,expires,code_digest,doctor_id)
+        VALUES(?,?,?,?,'pending',?,?,?,?)""",
         (branch, username, json.dumps(profile), 'inbox' if account else 'code',
-         now, now + EXPIRES_IN, _digest(code) if code else None)).lastrowid
+         now, now + EXPIRES_IN, _digest(code) if code else None, doctor_id)).lastrowid
     _changed(db, who['user'], branch, 'Invited doctor ' + username)
     item = db.execute('SELECT * FROM doctor_requests WHERE id=?', (new_id,)).fetchone()
     result = {'request': _row(db, item)}
@@ -119,12 +136,16 @@ def _pending(item):
             UNAVAILABLE, 409)
 
 
-def _resolve(db, item, decision, actor, password=None):
+def _resolve(db, item, decision, actor, password=None, profile=None):
     _pending(item)
     h.check(decision in ('approved', 'declined', 'cancelled'), 'Choose approve or decline.')
     branch, user = item['branch'], item['user']
     doctor_id = None
+    details = json.loads(item['profile'])
     if decision == 'approved':
+        if profile is not None:
+            h.check(isinstance(profile, dict) and set(profile) <= {'phone','specialty','email'}, DETAILS)
+            details = _profile({**details, **profile})
         if item['mode'] == 'code':
             h.account(db, {'user': user, 'password': password}, 'doctor', branch, None)
         else:
@@ -134,12 +155,20 @@ def _resolve(db, item, decision, actor, password=None):
         # Read the latest branch only after obtaining the write transaction. Never
         # overwrite changes made between sending and accepting the invitation.
         data = json.loads(db.execute('SELECT data FROM branches WHERE id=?', (branch,)).fetchone()[0])
-        doctor_id = 'member-' + str(item['id'])
-        h.check(all(d['id'] != doctor_id for d in data['doctors']), JOINED, 409)
-        data['doctors'].append(dict(id=doctor_id, **json.loads(item['profile'])))
+        doctor_id = item['doctor_id'] or 'member-' + str(item['id'])
+        current = next((d for d in data['doctors'] if d['id'] == doctor_id), None)
+        if item['doctor_id']:
+            h.check(current and current['name'] == details['name'], UNAVAILABLE, 409)
+            h.check(not db.execute("""SELECT 1 FROM doctor_requests WHERE branch=? AND doctor_id=?
+                     AND status='approved'""", (branch, doctor_id)).fetchone(), JOINED, 409)
+            details['room'] = current.get('room', '')
+            current.update(details)
+        else:
+            h.check(not current, JOINED, 409)
+            data['doctors'].append(dict(id=doctor_id, **details))
         db.execute('UPDATE branches SET data=? WHERE id=?', (json.dumps(data), branch))
     db.execute("""UPDATE doctor_requests SET status=?,decided=?,code_digest=NULL,doctor_id=?
-        WHERE id=?""", (decision, int(time.time()), doctor_id, item['id']))
+        ,profile=? WHERE id=?""", (decision, int(time.time()), doctor_id, json.dumps(details), item['id']))
     _changed(db, actor, branch, 'Doctor invitation ' + decision + ' · ' + user)
     return {'status': decision, 'doctorId': doctor_id}
 
@@ -160,7 +189,7 @@ def public_invitation(db, path, body):
     if path == 'doctor-invitation/preview':
         return {'request': _row(db, item)}
     h.check(path == 'doctor-invitation/respond', UNAVAILABLE, 404)
-    return _resolve(db, item, _decision(body), item['user'], body.get('password'))
+    return _resolve(db, item, _decision(body), item['user'], body.get('password'), body.get('profile'))
 
 
 def staff_requests(db, method, path, body, who, branch):
@@ -184,4 +213,4 @@ def staff_requests(db, method, path, body, who, branch):
         return _resolve(db, item, 'cancelled', who['user'])
     h.check(item['mode'] == 'inbox' and item['user'] == who['user'],
             'Only the invited doctor can respond.', 403)
-    return _resolve(db, item, _decision(body), who['user'])
+    return _resolve(db, item, _decision(body), who['user'], profile=body.get('profile'))

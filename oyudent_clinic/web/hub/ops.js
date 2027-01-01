@@ -142,7 +142,7 @@ function model(ctx,options={}){
     const active = new Set(list(clinic.activeVisitIds));
     m.visits=list(clinic.visits).filter(v=>!linked||v.dentist===ctx.doctorId);
     m.queue=m.visits.filter(v=>day(v.start)===date).sort(by('start')).map(v=>({
-      v,status:v.stage==='arrived'&&(v.startedAt||active.has(v.id))?'active':v.stage,
+      v,status:v.missed?'missed':v.stage==='arrived'&&(v.startedAt||active.has(v.id))?'active':v.stage,
       elapsed:v.checkedInAt && !v.startedAt && !active.has(v.id) && v.stage==='arrived' ?
         Math.max(0,tick(localTime(ctx.now||new Date()))-tick(v.checkedInAt)):0
     }));
@@ -185,7 +185,7 @@ function brief(ctx, department){
   for(const tab of m.tabs){
     if(department&&department!==tab)continue;
     let stats;
-    if(tab==='appointments')stats={scheduled:m.queue.length-n(m.queue,x=>x.status==='cancelled'),waiting:n(m.queue,x=>x.status==='arrived'),active:n(m.queue,x=>x.status==='active'),completed:n(m.queue,x=>x.status==='finished')};
+    if(tab==='appointments')stats={scheduled:m.queue.length-n(m.queue,x=>x.v.stage==='cancelled'),waiting:n(m.queue,x=>x.status==='arrived'),active:n(m.queue,x=>x.status==='active'),completed:n(m.queue,x=>x.status==='finished')};
     if(tab==='workforce')stats={employees:m.people.length,pendingRequests:m.pending.length,profilesToReview:n(m.people,x=>x.warnings.length)};
     if(tab==='shifts')stats={plannedMinutes:sum(m.roster,x=>x.planned),coverageFlags:sum(m.roster,x=>x.risks.length)};
     if(tab==='billing')stats={invoicedMonthMNT:m.billing.invoiced,collectedMonthMNT:m.billing.collected,outstandingMNT:m.billing.outstanding,pastDueMNT:m.billing.overdue};
@@ -271,7 +271,7 @@ function examples(clinic,now=new Date()){
 
 const jobNames={
   doctor:['Doctor','Эмч'],assistant:['Assistant','Туслах'],nurse:['Nurse','Сувилагч'],
-  reception:['Reception','Хүлээн авах'],billing:['Billing','Тооцоо'],lab:['Laboratory','Лаборатори'],
+  reception:['Reception','Хүлээн авах'],billing:['Finance','Санхүү'],lab:['Laboratory','Лаборатори'],
   stock:['Inventory','Агуулах'],admin:['Administration','Захиргаа'],other:['Other','Бусад']
 };
 const validDay = d=>{
@@ -419,13 +419,16 @@ function icon(key){
   path.setAttribute('d',paths[key]);svg.append(path);return svg;
 }
 const switches=new WeakMap();
-function render(element,ctx){
-  const t=translate(ctx.mn), role=ctx.role, tabs=tabsFor(ctx);
+function render(element,ctx,initial){
+  const t=translate(ctx.mn), role=ctx.role, tabs=tabsFor(ctx).filter(k=>
+    ctx.collectionsOnly?k==='billing':ctx.hrOnly?k===ctx.hrOnly:
+    !(ctx.financeEnabled&&k==='billing')&&!(ctx.hrEnabled&&['workforce','shifts'].includes(k)));
   const scope=ctx.scope||element;
   const previous=switches.get(scope);
   previous?.modal?.close();
   const stateKey=JSON.stringify([ctx.actor,role,ctx.doctorId,ctx.branch?.id]);
   const state=previous?.key===stateKey?previous.state:{tab:tabs[0],query:'',flag:false,standard:160,regular:8,premium:150,horizon:14};
+  if(initial&&tabs.includes(initial.tab))Object.assign(state,{tab:initial.tab,flag:!!initial.flag,query:''});
   if(!tabs.includes(state.tab))state.tab=tabs[0];
   const session={key:stateKey,state,modal:null};switches.set(scope,session);
   const root=el('section','ops-desk');
@@ -441,7 +444,7 @@ function render(element,ctx){
   const doctor=role==='doctor';
   const stageLabels={
     booked:t('Booked','Захиалсан'),arrived:t('Waiting','Хүлээж буй'),active:t('In treatment','Эмчилгээнд'),
-    finished:t('Completed','Дууссан'),cancelled:t('Cancelled','Цуцалсан'),
+    finished:t('Completed','Дууссан'),missed:t('Missed','Ирээгүй'),cancelled:t('Cancelled','Цуцалсан'),
     Prescribed:t('Prescribed','Захиалсан'),'In production':t('In production','Хийгдэж буй'),Received:t('Received','Хүлээн авсан'),Fitted:t('Fitted','Суулгасан'),Cancelled:t('Cancelled','Цуцалсан')
   };
   const people=new Map(list(ctx.clinic.patients).map(p=>[p.id,p.name]));
@@ -579,7 +582,7 @@ function render(element,ctx){
     datePicker();
     if(!doctor&&typeof ctx.openSection==='function')toolbar.append(button(t('Open booking','Цаг авах'),()=>ctx.openSection('appointments'),'primary'));
     const waiting=m.queue.filter(x=>x.status==='arrived');
-    stats(stat(t('Appointments','Цаг захиалга'),count(m.queue,x=>x.status!=='cancelled'),m.date),
+    stats(stat(t('Appointments','Цаг захиалга'),count(m.queue,x=>x.v.stage!=='cancelled'),m.date),
       stat(t('Waiting','Хүлээж буй'),waiting.length,t('Checked in','Ирсэн'),waiting.length?'amber':''),
       stat(t('In treatment','Эмчилгээтэй'),count(m.queue,x=>x.status==='active'),t('Active sessions','Идэвхтэй үзлэг'),'blue'),
       stat(t('Completed','Дууссан'),count(m.queue,x=>x.status==='finished'),t('Finished visits','Дууссан үзлэг'),'teal'));
@@ -742,6 +745,9 @@ function render(element,ctx){
         const move=t('Mark ','Шилжүүлэх · ')+stageLabels[stage];
         actions.push(button(move,()=>form(move,personName(r.patient)+' · '+work+' · '+stageLabels[r.stage]+' → '+stageLabels[stage],
           [],t('Confirm','Батлах'),'labStage',{id:r.id,stage}),'primary'));
+      }
+      if(ctx.remote && ctx.openPassports && r.stage!=='Cancelled'){
+        actions.push(button(t('Passport','Паспорт'),()=>ctx.openPassports({labId:r.id})));
       }
       const meta=[tag(stageLabels[r.stage],x.active?'blue':'neutral'),x.late?tag(r.due,'warn'):el('small','ops-muted',r.due)];
       return row(visitLink(r.patient),work,meta,actions);

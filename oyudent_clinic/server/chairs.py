@@ -53,7 +53,8 @@ class Chair(preview.Preview, hospital.Handler):
     timeout = 30
 
     def end_headers(self):
-        self.send_header('Referrer-Policy', 'same-origin')
+        if not getattr(self, 'path', '').startswith('/p/'):
+            self.send_header('Referrer-Policy', 'same-origin')
         self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
         self.send_header('Content-Security-Policy', "frame-ancestors 'self'; object-src 'none'; base-uri 'self'")
         self.send_header('Permissions-Policy', 'camera=(self), microphone=()')

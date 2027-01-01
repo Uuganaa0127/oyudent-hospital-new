@@ -16,25 +16,36 @@ window.oyudentConfirm=(message,mn=false)=>new Promise(resolve=>{
 const query=new URLSearchParams(location.search);
 const skip=['portal','invite','invitation','doctor-invitation'].some(k=>query.has(k)) ||
  [...query.keys()].some(k=>!['station','chair'].includes(k)) || (!!location.hash && location.hash!=='#/');
+let failed=false;
 function script(src,done){
- const tag=document.createElement('script'); tag.src=src; tag.onload=done;
- tag.onerror=()=>{document.getElementById('loading').textContent='Could not load '+src+'. Reopen the complete Hospital installation.'};
+ const tag=document.createElement('script');
+ // Ordered classic scripts can download together while preserving global dependencies.
+ tag.async=false;tag.src=src;tag.onload=done;
+ tag.onerror=()=>{
+  if(failed)return;
+  failed=true;
+  document.getElementById('loading').textContent='Could not load '+src+'. Reopen the complete Hospital installation.';
+ };
  document.body.append(tag);
 }
 if(skip||sessionStorage.getItem('oyudent.classic')==='yes'){
  if(!skip)window.addEventListener('flutter-first-frame',()=>{
   const btn=document.createElement('button');
-  btn.textContent='Patient 360';
+  btn.textContent='Oyudent Hospital';
   btn.style.cssText='position:fixed;right:12px;bottom:10px;z-index:1000;color:#fff;background:#12314b;border:1px solid #ffffff30;padding:8px 14px;border-radius:20px;font:600 12px system-ui;cursor:pointer';
-  btn.onclick=async()=>{if(await window.oyudentConfirm('Open Patient 360? Finish all edits first. Shared workspaces require a new sign-in.')){sessionStorage.removeItem('oyudent.classic');location.replace(location.pathname+location.search);location.reload()}};
+  btn.onclick=async()=>{if(await window.oyudentConfirm('Return to Hospital? Finish all edits first. Shared workspaces require a new sign-in.')){sessionStorage.removeItem('oyudent.classic');location.replace(location.pathname+location.search);location.reload()}};
   document.body.append(btn);
  },{once:true});
  script('flutter_bootstrap.js'); return;
 }
-for(const name of ['style','ops']){
+for(const name of ['style','ops','passports','directory','launcher','chairs','equipment','care','supply','hospital','finance','finance-reports','taxes','doctors','hr','floors','layout-editor','intake']){
  const link=document.createElement('link');link.rel='stylesheet';link.href='hub/'+name+'.css';document.head.append(link);
 }
-const names=['qr','ops','model','studies','studios','app'];
-function next(){if(names.length)script('hub/'+names.shift()+'.js',next)}
-next();
+// Request the shell up front but only execute it after all dependencies loaded.
+const main='hub/app.js',preload=document.createElement('link');
+preload.rel='preload';preload.as='script';preload.href=main;document.head.append(preload);
+const names=['qr','ops','model','studies','studios','passports','directory','launcher','renderer','scene','lab-qr','chairs','equipment','care','supply','receipt-qr','finance-reports','taxes','finance','doctors','hr','floors','layout-editor','intake'];
+let remaining=names.length;
+function ready(){if(--remaining===0&&!failed)script(main)}
+for(const name of names)script('hub/'+name+'.js',ready);
 })();

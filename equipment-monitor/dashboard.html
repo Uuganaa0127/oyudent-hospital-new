@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Oyudent · Equipment Monitor</title>
+<link rel="icon" href="/brand.svg"><link rel="stylesheet" href="/monitor.css">
+<script defer src="/phone.js"></script>
+<script defer src="/qr.js"></script><script defer src="/dashboard.js"></script></head>
+<body><header><div class="wrap row"><div class="brand"><img src="/brand.svg" width="32" alt="">Oyudent</div>
+<span class="product" data-t="Equipment Monitor|Төхөөрөмжийн хяналт"></span>
+<div class="right row"><span id="connection" class="tag"></span><button id="lang" type="button">МН</button></div>
+</div></header>
+<main class="wrap">
+ <div class="row split title">
+  <div><small data-t="OYUDENT LAB|ОЮУДЕНТ ЛАБ"></small><h1 data-t="Equipment overview|Төхөөрөмжийн тойм"></h1></div>
+  <button id="settings" data-t="Machine settings|Төхөөрөмжийн тохиргоо"></button>
+ </div>
+ <p id="error" role="alert" hidden></p>
+ <div id="board" hidden>
+ <div id="machines" role="group" aria-label="Equipment"></div>
+ <div class="grid">
+  <div class="stack">
+   <section class="panel unit"><section class="hero">
+ <div class="metric">
+  <div class="mode" id="mode"></div>
+  <h2 id="name">…</h2>
+  <div id="phase" class="phase" role="status">…</div>
+  <div class="row reading"><strong id="percent">—</strong><span id="remaining"></span></div>
+  <div id="track" role="progressbar" aria-label="Cycle" aria-valuemin="0" aria-valuemax="100"><div id="progress"></div></div>
+ </div>
+ <svg class="machine" id="illustration" aria-hidden="true" viewBox="0 0 342 266">
+ <defs>
+  <linearGradient id="shell" x1="0" x2=".85" y1="0" y2=".72">
+   <stop stop-color="#ffffff"/><stop offset=".58" stop-color="#e1edfb"/><stop offset="1" stop-color="#b8cde5"/>
+  </linearGradient>
+  <linearGradient id="body" x1=".3" y1="0" x2=".7" y2="1"><stop stop-color="#819dbf"/><stop offset="1" stop-color="#405d83"/></linearGradient>
+  <linearGradient id="cabinet" x1=".4" y1="0" x2=".45" y2="1"><stop stop-color="#25446a"/><stop offset=".8" stop-color="#0b1c35"/><stop offset="1" stop-color="#1b3d60"/></linearGradient>
+  <linearGradient id="metal"><stop stop-color="#97aec9"/><stop offset=".43" stop-color="#f8ffff"/><stop offset="1" stop-color="#7997b5"/></linearGradient>
+  <radialGradient id="lit"><stop stop-color="currentColor" stop-opacity=".58"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient>
+ </defs>
+ <ellipse cx="175" cy="236" rx="145" ry="16" fill="#051836" opacity=".4"/>
+ <path d="M71 214h33v23H71zM223 214h33v23h-33zM251 204h29v21h-29z" fill="#071c36"/>
+ <path d="M243 47l46-19q16 0 16 19v150q0 14-14 19l-46 16Z" fill="url(#body)"/>
+ <path d="M41 58Q42 40 52 37L93 23h190q9 0 14 7l-43 24z" fill="#eff7ff"/>
+ <rect x="37" y="39" width="226" height="192" rx="21" fill="url(#shell)"/>
+ <rect x="48" y="51" width="166" height="147" rx="14" fill="#6e89a7"/>
+ <rect x="51" y="54" width="160" height="142" rx="12" fill="url(#cabinet)"/>
+ <path d="M67 68v110h127V68M66 164h129M74 79h111" fill="none" stroke="#4c6889" stroke-width="4"/>
+ <ellipse cx="132" cy="131" rx="82" ry="74" fill="url(#lit)" opacity=".62"/>
+ <g class="mill">
+  <rect x="65" y="140" width="126" height="22" rx="7" fill="#7b97af"/>
+  <rect x="82" y="127" width="98" height="43" rx="18" fill="url(#metal)"/>
+  <ellipse cx="131" cy="145" rx="43" ry="19" fill="#2c4660"/>
+  <ellipse cx="131" cy="145" rx="35" ry="14" fill="#dde9f3"/>
+  <ellipse cx="131" cy="143" rx="32" ry="12" fill="#fbfbfd"/>
+  <g class="cut"><rect x="112" y="66" width="38" height="35" rx="5" fill="url(#metal)"/>
+  <path d="M115 101h32l-6 15h-20Z" fill="#8799b1"/><path d="M125 116h12v11h-12z" fill="#ebf6ff"/>
+  <path d="M131 125v15" stroke="#a0aebb" stroke-width="3"/><circle cx="131" cy="141" r="3" fill="currentColor"/></g>
+ </g>
+ <g class="printer">
+  <rect x="76" y="151" width="112" height="20" rx="6" fill="#5795be"/>
+  <path d="M99 151v-28l12-17 13 21v24M134 151v-40l15-10 13 10v40" fill="#c7e3fc"/>
+  <g class="cut"><path d="M125 66h12v26h-12zM78 91h105v10H78z" fill="url(#metal)"/></g>
+ </g>
+ <g class="furnace"><rect x="82" y="77" width="96" height="90" rx="12" fill="#a04e33"/>
+  <path d="M95 93h69l-65 16h65l-65 15h65l-65 16h65" stroke="#ffc17d" stroke-width="6" fill="none"/>
+  <path d="M90 148h80v9H90z" fill="#fff9ed"/></g>
+ <path d="M58 72h144" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+ <path d="M55 59h66L56 172Z" fill="white" opacity=".075"/>
+ <rect x="221" y="63" width="34" height="60" rx="6" fill="#192e4d"/>
+ <path d="M227 81h21m-21 6h14m-14 6h17" stroke="#b3d6fc" stroke-width="2" stroke-linecap="round"/>
+ <circle cx="238" cy="110" r="5" fill="currentColor"/>
+ <rect x="57" y="207" width="141" height="5" rx="2" fill="#7289a6"/>
+ <path d="M276 113l18-7m-18 16 18-7m-18 16 18-7m-18 16 18-7m-18 16 18-7m-18 16 18-7m-18 16 18-7" stroke="#364e6d" stroke-width="3" stroke-linecap="round"/>
+</svg>
+</section>
+<div class="meta row"><span id="job"></span><span id="last"></span></div>
+<p id="detail"></p>
+    <section id="controls" hidden>
+     <div class="split row"><h3 data-t="Simulator|Туршилтын горим"></h3><small id="cycleTime"></small></div>
+     <div class="actions" id="buttons"></div>
+    </section>
+   </section>
+   <section class="panel history">
+ <div class="row split"><h2 data-t="Activity|Үйл явдал"></h2><span id="eventsCount" class="tag"></span></div>
+ <div id="events"></div>
+</section>
+  </div>
+  <div class="stack">
+   <section class="panel pair">
+    <div class="row split"><h2 data-t="Phone alerts|Утасны мэдэгдэл"></h2>
+     <svg class="icon" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 18h4"/></svg></div>
+    <div class="channels">
+     <button id="localTab" aria-pressed="true" data-t="Wi-Fi display|Wi-Fi дэлгэц"></button>
+     <button id="telegramTab" aria-pressed="false">Telegram</button>
+    </div>
+    <div id="wifi">
+    <p data-t="Keep the display open on a phone on the same trusted Wi-Fi to see completion and fault alerts.|Дууссан болон алдааны мэдэгдэл авахын тулд утсаа нэг итгэмжлэгдсэн Wi-Fi сүлжээнд холбож, хуудсыг нээлттэй байлгана уу."></p>
+    <div id="linkBox">
+     <label><span data-t="Lab PC address|Компьютерийн IP хаяг"></span><select id="address"></select></label>
+     <button class="primary wide" id="pair" data-t="Pair a phone|Утас холбох"></button>
+    </div>
+    <div id="codeBox" hidden>
+     <div id="qr"></div>
+     <b id="expiry"></b><p data-t="Scan with the phone camera. This one-use code grants read-only access.|Утасны камераар уншуулна уу. Код нэг удаа зөвхөн харах эрх олгоно."></p>
+    </div>
+    <div id="phoneStatus" role="status"></div>
+    <button class="wide" id="revoke" hidden data-t="Disconnect phone|Холболт цуцлах"></button>
+    </div>
+    <div id="telegram" hidden>
+     <p data-t="Get background alerts in a private Telegram chat while this PC and the monitor are running.|Компьютер болон хяналтын самбар асаалттай үед Telegram хувийн чатаар мэдэгдэл авна."></p>
+     <form id="bot" autocomplete="off">
+      <label><span data-t="Dedicated bot token from @BotFather|@BotFather-ын тусгай ботын токен"></span>
+       <input type="password" id="botToken" autocomplete="new-password" required maxlength="160" spellcheck="false" placeholder="••••••••••••••••"></label>
+      <p class="notice" data-t="Pairing contacts Telegram. Future alerts share machine type, mode, event and time. Use a separate bot for the lab.|Холбох үед Telegram-тай холбогдоно. Мэдэгдэлд төхөөрөмжийн төрөл, горим, үйл явдал, цаг илгээнэ. Лабораторийн тусдаа бот ашиглана уу."></p>
+      <button class="primary wide" data-t="Pair Telegram|Telegram холбох"></button>
+     </form>
+     <div id="botPair" hidden>
+      <div id="botQr"></div>
+      <p data-t="Scan and tap Start in Telegram, or send this command privately to your bot.|Уншуулаад Telegram дээр Start дарна уу. Эсвэл бот руугаа энэ командыг хувийн чатаар илгээнэ үү."></p>
+      <code id="botCode"></code>
+     </div>
+     <p id="botStatus" role="status"></p>
+     <button class="wide" id="botStop" hidden data-t="Disconnect Telegram|Telegram салгах"></button>
+    </div>
+   </section>
+   <section class="panel today">
+    <h2 data-t="Today in the lab|Өнөөдрийн тойм"></h2>
+    <div class="row stats"><div><strong id="doneN">0</strong><small data-t="Completed|Дууссан"></small></div>
+     <div><strong id="faultN">0</strong><small data-t="Faults|Алдаа"></small></div></div>
+    <p id="source"></p>
+   </section>
+  </div>
+ </div>
+ </div>
+ <footer data-t="Minimize this window to keep monitoring. Closing it stops alerts.|Хяналтыг үргэлжлүүлэхийн тулд цонхыг хураана уу. Хаавал мэдэгдэл зогсоно."></footer>
+</main>
+<dialog id="config">
+ <form id="form">
+  <div class="row split"><h2 data-t="Machine settings|Төхөөрөмжийн тохиргоо"></h2><button id="close" type="button" aria-label="Close">×</button></div>
+  <label><span data-t="Machine name|Төхөөрөмжийн нэр"></span><input id="machineName" required maxlength="48"></label>
+  <label><span data-t="Type|Төрөл"></span><select id="machineType" disabled>
+   <option value="mill" data-t="Milling machine|Фрезер"></option><option value="printer" data-t="3D printer|3D хэвлэгч"></option><option value="furnace" data-t="Sintering furnace|Шатаах зуух"></option></select></label>
+  <label><span data-t="Source|Эх үүсвэр"></span><select id="machineMode"><option value="simulation" data-t="Simulation|Туршилт"></option><option value="file" data-t="Read-only status file|Төлөвийн файл (зөвхөн унших)"></option></select></label>
+  <label id="durationBox"><span data-t="Simulation duration in seconds|Туршилтын хугацаа (секунд)"></span><input id="duration" type="number" min="10" max="86400" required></label>
+  <div id="pathBox" hidden><label><span data-t="Local JSON status file|Компьютер дэх JSON файл"></span><input id="file" placeholder="C:\Lab\status.json" autocomplete="off"></label>
+   <p data-t="The machine exporter must refresh this file within 90 seconds. Use equipment data only, with no patient details.|Төхөөрөмжийн төлөвийн файл 90 секундийн дотор шинэчлэгдэх ёстой. Үйлчлүүлэгчийн мэдээлэл бүү оруулна уу."></p></div>
+  <p id="formError" role="alert"></p>
+  <button class="primary wide" data-t="Save settings|Хадгалах"></button>
+ </form>
+</dialog></body></html>

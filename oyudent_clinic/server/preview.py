@@ -14,6 +14,7 @@ import webbrowser
 # The embedded Windows Python distribution doesn't add the script directory.
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import certificate
 import hospital
 
 WEB = (HERE.parent / 'build' / 'web').resolve()
@@ -43,6 +44,8 @@ class Preview(SimpleHTTPRequestHandler):
         port = self.server.server_port
         if self.headers.get_all('Host') not in ([f'{HOST}:{port}'], [f'localhost:{port}']):
             return self.send_error(403)
+        if self.path.startswith('/p/'):
+            return certificate.page(self)
         path = Path(self.translate_path(self.path)).resolve()
         if path.is_dir():
             path = (path / 'index.html').resolve()
@@ -193,18 +196,26 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--no-browser', action='store_true')
     parser.add_argument('--database', type=Path, default=DATA / 'Oyudent' / 'HospitalPreview' / 'test.sqlite')
+    parser.add_argument('--passport-lan', type=certificate.private_ip, metavar='PRIVATE_IP',
+                        help='Offer only fictional restoration certificates on this private IP via HTTP port 8797.')
     args = parser.parse_args()
     if not all((WEB / f).is_file() for f in ('index.html', 'main.dart.js', 'jaw/index.html')):
         parser.error('Build the hospital first with flutter build web --no-web-resources-cdn --no-web-content-hash')
     if not args.no_browser and already_running():
+        if args.passport_lan:
+            parser.error('Close the existing preview before enabling phone certificates.')
         webbrowser.open(URL)
         return
     os.umask(0o077)
     with preview_server() as web, \
-            ThreadingHTTPServer((HOST, 8795), hospital.Handler) as api:
+            ThreadingHTTPServer((HOST, 8795), hospital.Handler) as api, \
+            certificate.lan_server(args.database, args.passport_lan) as origin:
         args.database.parent.mkdir(parents=True, exist_ok=True)
         hospital.init(args.database)
-        api.database = args.database
+        web.database = api.database = args.database
+        api.passport_origin = origin
+        if origin:
+            print(f'Certificate links  {origin}/p/<id> (local network, unencrypted, test data only)')
         Thread(target=api.serve_forever, daemon=True).start()
         print(f'Oyudent Hospital   {URL}\nPatient portal     {URL}?portal=1')
         print('Fictional data only. Leave this window open. Press Ctrl+C to stop.', flush=True)
