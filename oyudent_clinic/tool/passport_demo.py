@@ -49,7 +49,7 @@ def sample_hr(call, admin, clinician, today):
            note='Sample shift for payroll review')
 
 
-def sample_services(call, path, admin, doctor, today):
+def sample_services(call, path, admin, lab, today):
     """Only called when creating a new fictional sample, never on an existing profile."""
     def day(offset):
         return (today + timedelta(days=offset)).isoformat()
@@ -92,7 +92,7 @@ def sample_services(call, path, admin, doctor, today):
                              amount=amount,method=method,due=due, supplier='Example supplier',
                              description='Sample clinic'), admin)
     call('supply', dict(action='request', version=0, material='Nitrile gloves', unit='box',
-                        quantity=9, note='Example request from the clinic'), doctor)
+                        quantity=9, note='Example request from the clinic'), admin)
     version = 0
     try:
         for device, title, days, cycles, elapsed in (
@@ -105,7 +105,7 @@ def sample_services(call, path, admin, doctor, today):
                         note='Example interval for the sample clinic.'), admin)
             version = data['version']
         call('care', dict(action='report', device='printer', mode='simulation', version=version,
-                          title='Tray appears cloudy', priority='normal', note='Sample issue for review.'), doctor)
+                          title='Tray appears cloudy', priority='normal', note='Sample issue for review.'), lab)
     finally:
         hospital.stop_equipment(path)
 
@@ -143,6 +143,7 @@ def seed(path, password, *, full=False):
             clinic['catalog'].append(dict(id=6, name='Cleaning', category='Preventive', minutes=45, price=0))
             for p, name in zip(clinic['patients'], ['Ariunaa Bold', 'Bilguun Enkh', 'Nomin Ganbaatar', 'Tenuun Bat']):
                 p['name'] = name
+            clinic['patients'][0].update(birthDate='1992-04-15',gender='Female')
         admin = call('setup', dict(user='preview', password=password, clinic=clinic))['token']
         for role in ('lab', 'reception', 'billing', 'stock'):
             call('account', dict(user=role, role=role, branch=1, password=password), admin)
@@ -169,6 +170,13 @@ def seed(path, password, *, full=False):
                                                   start=f'{today}T{slot}:00.000', minutes=minutes, stage='booked'))
         if full:
             yesterday = str(today-timedelta(days=1))+'T'
+            # The reception sample exercises both sides of an internal handover.
+            early_visit = datetime.now().hour >= 9
+            state['clinic']['visits'].append(dict(id=7,patient=3,dentist='saraa',service='Consultation',
+                start=str(today+timedelta(days=1))+'T11:15:00.000',minutes=30,stage='booked'))
+            if early_visit:
+                state['clinic']['visits'].append(dict(id=8,patient=4,dentist='anu',service='Consultation',
+                    start=f'{today}T08:30:00.000',minutes=30,stage='booked'))
             state['clinic']['visits'].append(dict(id=6,patient=1,dentist=clinician,service='Follow-up',
                                                   start=str(today-timedelta(days=10))+'T14:00:00.000',minutes=30,stage='booked'))
             state['clinic']['visits'].append(dict(id=5,patient=1,dentist=clinician,service='Consultation',
@@ -177,7 +185,9 @@ def seed(path, password, *, full=False):
         state = call('state', token=reception)
         if full:
             next(v for v in state['clinic']['visits'] if v['id']==6).update(stage='cancelled',missed=True)
-            state['clinic']['visits'][-1].update(stage='arrived',checkedInAt=yesterday+'10:56:00.000')
+            next(v for v in state['clinic']['visits'] if v['id']==5).update(stage='arrived',checkedInAt=yesterday+'10:56:00.000')
+            if early_visit:
+                next(v for v in state['clinic']['visits'] if v['id']==8).update(stage='arrived',checkedInAt=f'{today}T08:25:00.000')
         first = state['clinic']['visits'][0]
         arrival = min(datetime.now(), datetime.fromisoformat(first['start']) - timedelta(minutes=10))
         first.update(stage='arrived', checkedInAt=arrival.isoformat(timespec='milliseconds'))
@@ -185,12 +195,21 @@ def seed(path, password, *, full=False):
         call('logout', {}, reception)
         if full:
             state = call('state', token=admin)
-            state['clinic']['visits'][-1].update(stage='finished',startedAt=yesterday+'11:00:00.000',
+            next(v for v in state['clinic']['visits'] if v['id']==5).update(stage='finished',startedAt=yesterday+'11:00:00.000',
                                                 endedAt=yesterday+'11:29:00.000')
+            if early_visit:
+                next(v for v in state['clinic']['visits'] if v['id']==8).update(stage='finished',
+                    startedAt=f'{today}T08:30:00.000',endedAt=f'{today}T08:50:00.000')
             call('save', state, admin)
+            # An explicitly fictional source draft for the front desk handoff.
+            state = call('state', token=doctor)
+            call('dental-source', dict(revision=state['revision'], record=dict(
+                visit=5,patient=1,kind='general',initial=True,icd='K02.1',
+                actions=['caries'],dmf=['decayed'],rehabilitated=None)), doctor)
         orders = [('Crown', [16]), ('Bridge', [24, 25, 26]), ('Implant restoration', [36]), ('Denture', [41, 42])]
-        for phase in ('Prescribed', 'In production', 'Received'):
-            state = call('state', token=admin)
+        for phase in ('Prescribed', 'In production', 'QC', 'Received'):
+            actor = lab if phase=='QC' else admin
+            state = call('state', token=actor)
             rows = state['clinic']['tables'].setdefault('lab', [])
             if not rows:
                 for i, (work, teeth) in enumerate(orders, 1):
@@ -198,11 +217,15 @@ def seed(path, password, *, full=False):
                                      lab='Oyudent • Demo', created=(today - timedelta(days=5)).isoformat(),
                                      due=today.isoformat(), instructions='', shade='', history=[]))
             for row in rows:
-                if phase == 'Received' and row['id'] == 4:
+                if phase in ('QC','Received') and row['id'] == 4:
+                    continue
+                if phase == 'QC':
+                    row['history'].append(dict(actor='lab',stage='In production',at=stamp,qc='cleared',
+                                               note='',lot=f"TEST-LOT-00{row['id']}",orderChecked=True,finishChecked=True))
                     continue
                 row['stage'] = phase
                 row['history'].append(dict(actor='preview', stage=phase, at=stamp))
-            call('save', state, admin)
+            call('save', state, actor)
         ids = []
         for i, material in ((1, 'Demo Zirconia'), (3, 'Demo Ceramic')):
             passport = call('passports', dict(labId=i, kind=orders[i-1][0], brand=material,
@@ -213,7 +236,7 @@ def seed(path, password, *, full=False):
             ids.append(passport['id'])
         call('passports/claim', dict(id=ids[0], reason='Demo request to review a chipped surface.'), doctor)
         if full:
-            sample_services(call, path, admin, doctor, today)
+            sample_services(call, path, admin, lab, today)
             sample_hr(call, admin, clinician, today)
         for token in (admin, lab, doctor):
             call('logout', {}, token)

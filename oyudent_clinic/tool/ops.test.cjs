@@ -120,12 +120,23 @@ test('stock changes preserve immutable data and pair quantities with history',()
 test('lab steps cannot be skipped and laboratory cannot confirm fitting',()=>{
   const ctx=fixture();ctx.role='lab';
   assert.throws(()=>ops.propose(ctx,'labStage',{id:1,stage:'Received'}));
-  for(const stage of ['In production','Received']){
-    ctx.clinic.tables.lab[0]=ops.propose(ctx,'labStage',{id:1,stage}).lab[0];
-  }
+  const step=(action,input)=>{ctx.clinic.tables.lab[0]=ops.propose(ctx,action,{id:1,...input}).lab[0]};
+  step('labStage',{stage:'In production'});
+  assert.throws(()=>step('labStage',{stage:'Received'}));
+  const qc={qc:'cleared',lot:'TEST-LOT',orderChecked:'on',finishChecked:'on'};
+  assert.throws(()=>step('labReview',{...qc,finishChecked:''}));
+  assert.throws(()=>ops.propose({...ctx,role:'doctor',doctorId:'d1'},'labReview',{id:1,...qc}));
+  step('labReview',{qc:'hold',note:'Private rework'});
+  assert.equal(ops.model(ctx).lab[0].held,true);
+  assert.doesNotMatch(ops.brief(ctx),/Private rework/);
+  assert.throws(()=>step('labStage',{stage:'Received'}));
+  assert.throws(()=>step('labReview',qc));
+  step('labReview',{...qc,note:'Resolved'});
+  assert.equal(ops.model(ctx).lab[0].needsQc,false);
+  step('labStage',{stage:'Received'});
   assert.throws(()=>ops.propose(ctx,'labStage',{id:1,stage:'Fitted'}));
   const final=ops.propose({...ctx,role:'admin'},'labStage',{id:1,stage:'Fitted'});
-  assert.equal(final.lab[0].history.length,4);
+  assert.equal(final.lab[0].history.length,6);
 });
 test('real Python API saves synthetic tables, then every change through revision-checked SQLite',t=>{
   const ctx=fixture(), changes=[structuredClone(ctx.clinic.tables)];

@@ -1,17 +1,23 @@
-# Auto Splint 0.4.1 · Oyudent Hospital 0.3.0
+# Auto Splint and Night Guard · Oyudent Hospital
+
+Open **Dentist → Dental studios**. For crowns, bridges, veneers and other restorations use **Oyudent CAD**. For a removable appliance, choose **Auto Splint** (flat-plane preview) or **Night Guard** (contoured preview). Both profiles are editable examples.
+
+A new practice session builds a synthetic shell. **New** imports de-identified working and optional opposing scans. Opening from the Files tab of a chart uses that case’s meshes instead. Verify orientation, arch and scale before generating the shell. Switching the working arch of a linked pair exchanges the scans and resets the design after confirmation. Changing a scan requires returning to the case.
+
+Use **Save case** to keep an editable .oysplint file. Reopen it with **Open** in the same appliance studio. The review JSON lists the design profile, items to inspect and measured geometry. STL exports are research drafts. When the app reports a download request, check that the file arrived before closing.
 
 **For offline research with teaching scans only.** The preview estimates geometry at finite sample positions. It does not decide a therapeutic jaw position, validate seating, measure occlusal force or authorize fabrication. A closed mesh or a reduction in the overlap count cannot establish a suitable fit.
 
 ## Туршиж үзэх
 
-1. **Apps → Auto Splint** хэсгээс сургалтын жишээг нээнэ. **Shell → Preview adjustments** дээр дарна.
+1. **Dental studios → Auto Splint** хэсгээс сургалтын жишээг нээнэ. **Shell → Preview adjustments** дээр дарна.
 2. **Before**, **After**, **Cuts** товчоор эх загвар, санал болгосон засвар, авах материалын зузааныг харьцуулна.
 3. **Discard** дарж саналаас татгалзах эсвэл **Apply changes** дарж өөрчлөлтөө хийнэ. **Undo** нэг удаа дарахад өмнөх загвар сэргэнэ.
 4. **Review → Find areas → Thin walls / Gap shortfalls** хэсгээс асуудалтай бүсийг сонгоно. Саарал өнгө нь хэмжилт байхгүйг илтгэнэ. Зөвхөн сургалт, туршилтад ашиглана.
 
 ## Working with a proposal
 
-- Open **Apps → Auto Splint**. The practice example starts with a built shell. To start from scratch choose **Scans → Upper scans** or **Lower scans** and **Auto design splint**. The two meshes must already share a bite registration and use millimetres. Inspect the insertion direction, border, scan coverage, block-out and fitting surface first.
+- Open **Dental studios → Auto Splint**. The practice example starts with a built shell. To start from scratch choose **Scans → Upper scans** or **Lower scans** and **Generate splint** or **Generate night guard**. The two meshes must already share a bite registration and use millimetres. Inspect the insertion direction, border, scan coverage, block-out and fitting surface first.
 - In **Occlusion**, check the saved opening, gap target, maximum cut and wall warning. These are controls for a geometric experiment. The preview uses the saved opening and three simulated excursions. It does not consume the current temporary slider pose, an uploaded motion recording or a rescan.
 - Use **Shell → Preview adjustments** or **Occlusion → Preview adjustments**. The worker tests the current shell, then evaluates up to four bounded reductions. The thirteen distinct positions comprise the reference and four samples on each of three 2 mm translations. Each site receives one cumulative cut allowance for the entire preview. Running and accepting additional previews is a separate edit with its own budget.
 - The solver skips the fixed rim, protected points and any vertex missing a measurement in one of the poses. It holds the inner surface and XY coordinates fixed. A trial that worsens wall violations, loses measured coverage, increases a pose’s overlap count or gives no measurable improvement is rejected. It never adds material to establish missing contacts.

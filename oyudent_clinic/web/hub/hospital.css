@@ -114,6 +114,9 @@ body[data-theme=dark] .care-head:has([data-due=yes]){color:#ffcb85;background:#4
  .entry-main{padding:21px}
  #desk .htop .branch{display:none}
 }
+#desk .dental-review{margin:16px 0 0;gap:14px;padding:15px 18px;flex-wrap:wrap;border-left:4px solid var(--accent)}
+#desk .dental-review small{display:block;color:var(--muted);margin-top:4px}
+#desk .visit .hbtn[data-do=deskVisit],#desk .visit .hbtn[data-do=dentalDraft]{white-space:normal;padding:7px 9px}
 @media(prefers-reduced-motion:no-preference){
  .hero-action,.lab-reading,.tour-grid .hbtn{transition:transform .18s ease,background-color .18s ease}
  .hero-action:hover,.tour-grid .hbtn:hover{transform:translateY(-2px)}
@@ -209,3 +212,26 @@ body[data-theme=dark] .condition[data-id=care]:has([data-due=yes]){color:#ffb7c2
  #dockExtra:not([hidden]){animation:open-page .13s ease-out}
  #desk .screen-enter{animation-duration:.12s}
 }
+.hmodal.measure-picker{width:min(580px,95vw)}
+.measure-choices{display:grid;gap:10px}
+.measure-choices .studio{display:flex;align-items:center;gap:15px;text-align:left;width:100%;padding:16px;white-space:normal}
+.measure-choices .studio small{display:block;margin-top:4px;line-height:1.45}
+.measure-choices .tile,.measure-choices .studio>svg{flex-shrink:0}
+.measure-choices .measure-source{font-weight:600;color:var(--accent)}
+.measure-choices .studio:disabled{opacity:.72;cursor:default}
+.measure-choices .studio:disabled .measure-source{color:var(--muted)}
+.studio-group{margin:24px 0 12px;container-type:inline-size}
+.studio-group h2{font-size:16px;margin:0}
+.studio-group .studioGrid{gap:12px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.studio-group .studio{text-align:left;white-space:normal;min-height:104px;padding:18px}
+.studio-group .studio strong{font-size:16px}
+.studio-group .studio small{display:block;line-height:1.45;margin-top:5px;color:var(--muted)}
+.studio-group .studio>svg{flex:none}
+.studio-group .design-tools .tile{width:49px;height:49px;color:#fff;background:linear-gradient(135deg,#3369e7,#234bbf)}
+.studio-group [data-id=splint] .tile{background:linear-gradient(135deg,#099885,#006f73)}
+.studio-group [data-id=nightguard] .tile{background:linear-gradient(135deg,#815ddb,#4e4ba3)}
+.studio-group .design-tools .studio{background:linear-gradient(110deg,var(--card) 45%,var(--tint))}
+@container (min-width:1130px){.scan-tools:has(:nth-child(4)){grid-template-columns:repeat(4,minmax(0,1fr))}}
+@container (max-width:1129px){.scan-tools:has(:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (max-width:875px){.studio-group .studio>svg{display:none}.studio-group .studio .tile{width:38px;height:38px}.studio-group .studio{padding:12px}}
+@container (max-width:720px){.studio-group .studioGrid{grid-template-columns:1fr;gap:8px}.studio-group .studioGrid .studio{min-height:auto;padding:14px}}

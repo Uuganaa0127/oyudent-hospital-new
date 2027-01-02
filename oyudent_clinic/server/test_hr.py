@@ -157,6 +157,89 @@ class HR(HospitalFixture):
         new = self.act('draft', **draft)['runs'][0]
         self.assertEqual(new['basis']['approvedLeave'], [1])
 
+    def test_doctor_invite_through_leave_and_payroll(self):
+        invite = self.request('POST', 'doctor-requests', self.owner, dict(
+            user='hr-doctor', doctorId='d1', name='Demo dentist', room='One'))
+        self.request('POST', 'doctor-invitation/respond', body=dict(
+            code=invite['code'], decision='approved', password=self.password))
+        token = self.request('POST', 'login', body=dict(
+            user='hr-doctor', password=self.password))['token']
+        self.assertEqual(self.state(token)['doctorId'], 'd1')
+        with self.denied(403):
+            self.request('GET', 'hr', token)
+        self.act('profile', employee=2, stage='active', department='Dentistry')
+        view = self.state()
+        tables = view['clinic']['tables']
+        tables['staffing'] = [dict(id=1, dentist='d1', day='2026-12-18',
+                                   shift=[480, 1080], leave=None)]
+        tables['leaveRequests'] = [request(employee=2, start='2026-12-18', end='2026-12-18')]
+        shift = dict(inAt='2026-05-01T08:00:00', outAt='2026-05-01T16:00:00')
+        history = dict(**shift, actor='manager', reason='Shift', at='2026-05-01T11:00:00Z')
+        tables['attendance'] = [dict(**shift, id=1, dentist='d1', history=[history])]
+        self.save(view)
+        conflicts = self.get()['bookingConflicts']
+        self.assertEqual(conflicts[1], ['2026-12-18T09:00','2026-12-18T10:00'])
+        view = self.state()
+        view['clinic']['tables']['leaveRequests'][0]['status'] = 'approved'
+        self.save(view)
+        self.assertEqual(self.get()['bookingConflicts'], conflicts)
+        self.assertEqual(len(self.state(token)['clinic']['visits']), 2)
+        run = self.act('draft', employee=2, month='2026-05', minutes=480,
+                       bonus=25000, advance=40000, deductions=10000)['runs'][0]
+        self.assertEqual(run['basis']['intervals'][0]['source'], 'doctor')
+        self.assertEqual((run['gross'], run['net']), (185000, 135000))
+        self.act('approve', id=run['id'])
+        paid = self.act('paid', id=run['id'], reference='FICTIONAL-PAYMENT')
+        self.assertEqual(paid['runs'][0]['status'], 'paid')
+        self.assertEqual(paid['payrollBlocks'], {})
+        with self.denied(409):
+            self.act('paid', id=run['id'], reference='FICTIONAL-PAYMENT')
+        self.assertNotIn('FICTIONAL-PAYMENT', str(self.state()['events']))
+
+    def test_payment_rechecks_attendance_and_rate_after_approval(self):
+        args = dict(employee=1, month='2026-05', minutes=480)
+        key = self.act('draft', **args)['runs'][0]['id']
+        self.act('approve', id=key)
+        shift = dict(employee=1, inAt='2026-05-01T08:00')
+        clock = self.act('clock', **shift)
+        self.assertEqual(clock['payrollBlocks'], {key:'open'})
+        with self.denied(409):
+            self.act('paid', id=key, reference='demo')
+        closed = self.act('clock', **shift, id=clock['timesheets'][0]['id'],
+                          outAt='2026-05-01T16:00')
+        self.assertEqual(closed['payrollBlocks'], {key:'changed'})
+        with self.denied(409):
+            self.act('paid', id=key, reference='demo')
+        self.act('cancel', id=key)
+        key = self.act('draft', **args)['runs'][0]['id']
+        self.act('approve', id=key)
+        view = self.state()
+        view['clinic']['tables']['employees'][0]['rate'] += 500
+        self.save(view)
+        self.assertEqual(self.get()['payrollBlocks'], {key:'contract'})
+        with self.denied(409):
+            self.act('paid', id=key, reference='demo')
+        self.assertEqual(self.get()['runs'][0]['status'], 'approved')
+        self.assertEqual(self.act('cancel', id=key)['payrollBlocks'], {})
+
+    def test_leave_decision_rechecks_payroll_and_releases_conflicts(self):
+        view = self.state()
+        view['clinic']['tables']['leaveRequests'] = [
+            request(employee=2), request(id=2, employee=2, start='2026-12-18', end='2026-12-18')]
+        self.save(view)
+        key = self.act('draft', employee=2, month='2026-05', minutes=480)['runs'][0]['id']
+        self.act('approve', id=key)
+        view = self.state()
+        leave = view['clinic']['tables']['leaveRequests']
+        leave[0]['status'] = 'approved'
+        leave[1]['status'] = 'rejected'
+        self.save(view)
+        latest = self.get()
+        self.assertFalse(latest['bookingConflicts'])
+        self.assertEqual(latest['payrollBlocks'], {key:'changed'})
+        with self.denied(409):
+            self.act('paid', id=key, reference='demo')
+
 
 if __name__ == '__main__':
     unittest.main()

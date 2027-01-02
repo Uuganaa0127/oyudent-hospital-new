@@ -28,13 +28,20 @@ const translate = m => (en,mn)=>m?mn:en;
 const clinicMoney = money => new Intl.NumberFormat('en-US',{maximumFractionDigits:0}).format(money)+' ₮';
 const roles = new Map([
   ['admin',['appointments','workforce','shifts','billing','stock','lab']],
-  ['doctor',['appointments','lab','stock']],
+  ['doctor',['appointments','lab']],
   ['reception',['appointments']],
   ['billing',['billing']],
   ['stock',['stock']],
   ['lab',['lab']]
 ]);
 const following = new Map([['Prescribed','In production'],['In production','Received'],['Received','Fitted']]);
+// A hold or release is an inspection of the same job, never a new case or a receipt.
+function labStatus(r,today){
+  const latest=list(r.history).at(-1), active=following.has(r.stage), production=r.stage==='In production';
+  const held=production&&latest?.qc==='hold', reviewed=production&&latest?.qc==='cleared';
+  return {r,active,held,reviewed,latest,needsQc:production&&!reviewed,
+    late:active&&r.due<today,dueToday:active&&r.due===today};
+}
 const activeVisit = v => v.stage==='booked'||v.stage==='arrived';
 function tabsFor(ctx) {
   if (!ctx?.clinic || (ctx.role==='doctor' && (!ctx.doctorId ||
@@ -169,9 +176,9 @@ function model(ctx,options={}){
   }
   if(tabs.includes('billing'))m.billing=paymentPlan(rows('invoices'),rows('payments'),today);
   if(tabs.includes('stock'))m.stock=inventory(rows('stock'),rows('usage'),today,options.horizon);
-  if(tabs.includes('lab'))m.lab=rows('lab').filter(l=>!linked||l.dentist===ctx.doctorId).sort(by('due')).map(r=>({
-    r,active:following.has(r.stage),late:following.has(r.stage)&&r.due<today
-  }));
+  if(tabs.includes('lab'))m.lab=rows('lab').filter(l=>!linked||l.dentist===ctx.doctorId)
+    .map(r=>labStatus(r,today)).sort((a,b)=>Number(b.held)-Number(a.held)||Number(b.active)-Number(a.active)||
+      (a.active?by('due')(a.r,b.r):by('due')(b.r,a.r))||a.r.id-b.r.id);
   return m;
 }
 // Only fixed labels, dates, counts and monetary totals enter the assistant.
@@ -189,7 +196,7 @@ function brief(ctx, department){
     if(tab==='workforce')stats={employees:m.people.length,pendingRequests:m.pending.length,profilesToReview:n(m.people,x=>x.warnings.length)};
     if(tab==='shifts')stats={plannedMinutes:sum(m.roster,x=>x.planned),coverageFlags:sum(m.roster,x=>x.risks.length)};
     if(tab==='billing')stats={invoicedMonthMNT:m.billing.invoiced,collectedMonthMNT:m.billing.collected,outstandingMNT:m.billing.outstanding,pastDueMNT:m.billing.overdue};
-    if(tab==='lab')stats={open:n(m.lab,x=>x.active),pastDue:n(m.lab,x=>x.late),received:n(m.lab,x=>x.r.stage==='Received')};
+    if(tab==='lab')stats={open:n(m.lab,x=>x.active),pastDue:n(m.lab,x=>x.late),received:n(m.lab,x=>x.r.stage==='Received'),holds:n(m.lab,x=>x.held)};
     if(tab==='stock')stats={pastExpiryLots:m.stock.expired,expiringIn30Days:m.stock.soon,atOrBelowMinimum:m.stock.low,reorderGroups14Days:m.stock.reorder};
     lines.push(tab+' '+metrics(stats));
   }
@@ -229,6 +236,8 @@ function checklist(ctx,key){
     item(m.stock.reorder,'Review suggested orders over 14 days','14 хоногийн захиалгын саналыг хянах');
   }
   if(key==='lab'){
+    const holds=count(m.lab,x=>x.held);
+    if(holds)item(holds,'Resolve inspection holds with the lab','Шалгалтаар саатсан ажлыг лабораторитой шийдэх');
     item(count(m.lab,x=>x.late),'Check delayed cases with the lab','Хоцорсон ажлыг лабораторитой тулгах');
     item(count(m.lab,x=>x.r.stage==='Received'),'Confirm next visits for received work','Хүлээн авсан ажлын дараагийн цагийг шалгах');
     item(count(m.lab,x=>x.r.stage==='Prescribed'),'Verify handoffs to production','Үйлдвэрлэлд шилжсэн эсэхийг шалгах');
@@ -298,11 +307,25 @@ function propose(ctx,action,input={},now=ctx.now||new Date()){
     check(entry?.stage==='booked'&&day(entry.start)===today);
     return {visits:[{...entry,stage:'arrived',checkedInAt:localTime(now)}]};
   }
+  if(action==='labReview'){
+    guard(role==='admin'||role==='lab');
+    const r=rows('lab').find(x=>x.id===input.id);
+    check(r?.stage==='In production'&&['hold','cleared'].includes(input.qc));
+    const {held,reviewed}=labStatus(r,today), hold=input.qc==='hold';
+    check(hold?!held:!reviewed);
+    const event={stage:r.stage,actor,at:stamp,qc:input.qc,note:hold||held||input.note?text(input.note,240):''};
+    if(!hold){
+      check(input.orderChecked==='on'&&input.finishChecked==='on','Confirm both inspection steps.','Хоёр шалгалтыг баталгаажуулна уу.');
+      Object.assign(event,{orderChecked:true,finishChecked:true,lot:text(input.lot)});
+    }
+    return {lab:[{...r,history:[...r.history,event]}]};
+  }
   if(action==='labStage'){
     guard(role==='admin'||role==='lab'||role==='doctor');
     const r=rows('lab').find(x=>x.id===input.id);
     check(r && following.has(r.stage) && following.get(r.stage)===input.stage);
     guard((role!=='doctor'||r.dentist===ctx.doctorId)&&(role!=='lab'||input.stage!=='Fitted'));
+    check(!labStatus(r,today).needsQc,'Resolve the lab review before receipt.','Хүлээн авахаас өмнө шалгалтыг дуусгана уу.');
     return {lab:[{...r,stage:input.stage,history:[...r.history,{stage:input.stage,actor,at:stamp}]}]};
   }
   if(action==='addLot'||action==='stock'){
@@ -422,13 +445,15 @@ const switches=new WeakMap();
 function render(element,ctx,initial){
   const t=translate(ctx.mn), role=ctx.role, tabs=tabsFor(ctx).filter(k=>
     ctx.collectionsOnly?k==='billing':ctx.hrOnly?k===ctx.hrOnly:
-    !(ctx.financeEnabled&&k==='billing')&&!(ctx.hrEnabled&&['workforce','shifts'].includes(k)));
+    !ctx.departments||ctx.departments.includes(k));
   const scope=ctx.scope||element;
   const previous=switches.get(scope);
   previous?.modal?.close();
-  const stateKey=JSON.stringify([ctx.actor,role,ctx.doctorId,ctx.branch?.id]);
+  const stateKey=JSON.stringify([ctx.actor,role,ctx.doctorId,ctx.branch?.id,tabs]);
   const state=previous?.key===stateKey?previous.state:{tab:tabs[0],query:'',flag:false,standard:160,regular:8,premium:150,horizon:14};
   if(initial&&tabs.includes(initial.tab))Object.assign(state,{tab:initial.tab,flag:!!initial.flag,query:''});
+  if(initial?.tab==='lab')Object.assign(state,{labFilter:initial.labFilter||'',labId:initial.labId});
+  if(initial?.tab==='appointments'&&initial.date&&tabs.includes('appointments'))state.date=initial.date;
   if(!tabs.includes(state.tab))state.tab=tabs[0];
   const session={key:stateKey,state,modal:null};switches.set(scope,session);
   const root=el('section','ops-desk');
@@ -461,6 +486,7 @@ function render(element,ctx,initial){
   const dateField=(name,label,value='',required=true)=>({name,type:'date',min:'1900-01-01',max:'2100-12-31',value,required,label});
   function change(values){
     Object.assign(state,values);
+    if(values.date&&state.tab==='appointments')ctx.onScheduleDay?.(values.date);
     render(element,ctx);
   }
   const m=model(ctx,state);
@@ -497,7 +523,10 @@ function render(element,ctx,initial){
       const option=el('option','',label);option.value=String(value);input.append(option);
     }
     if(field.value!=null)input.value=String(field.value);
-    if(field.type==='checkbox')input.checked=!!field.value;
+    if(field.type==='checkbox'){
+      input.checked=!!field.value;
+      if(field.review)box.classList.add('ops-inspect');
+    }
     for(const prop of ['min','max','required','maxLength'])if(field[prop]!=null)input[prop]=field[prop];
     box.append(input);return box;
   }
@@ -506,7 +535,7 @@ function render(element,ctx,initial){
     const popup=el('dialog','ops-sheet');session.modal=popup;
     popup.setAttribute('aria-label',title);
     const form=el('form','',el('small','ops-muted',ctx.branch?.name||names[state.tab]),el('h3','',title),el('p','ops-muted',description));
-    const grid=div('ops-formgrid',fields.map(fieldsForModal));
+    const grid=div('ops-formgrid'+(action==='labReview'?' ops-qc-form':''),fields.map(fieldsForModal));
     const errors=el('p','ops-muted ops-error');
     errors.setAttribute('role','alert');
     const cancel=button(t('Cancel','Болих'),()=>popup.close());
@@ -547,6 +576,7 @@ function render(element,ctx,initial){
   }
   function listing(title,data,show,flagLabel,...actions){
     const search=el('input','ops-search');search.type='search';search.placeholder=t('Filter list','Жагсаалтаас хайх');search.value=state.query;
+    if(state.tab==='lab')search.placeholder=t('Case, tooth, lot, shade…','Ажил, шүд, цуврал, өнгө…');
     search.setAttribute('aria-label',search.placeholder);
     const flag=button(flagLabel,()=>{state.flag=!state.flag;display();flag.setAttribute('aria-pressed',String(state.flag))},'filter');
     flag.setAttribute('aria-pressed',String(state.flag));
@@ -731,27 +761,101 @@ function render(element,ctx,initial){
       t('. Collected includes earlier invoices paid this month.','. Энэ сард орсон өмнөх нэхэмжлэлийн төлбөр багтсан.'));
   }
   if(state.tab==='lab'){
-    const jobs=m.lab;
-    stats(stat(t('Open cases','Нээлттэй ажил'),count(jobs,x=>x.active),t('All stages','Идэвхтэй үе шат')),
-      stat(stageLabels['In production'],count(jobs,x=>x.r.stage==='In production'),t('At laboratory','Лабораторид'),'blue'),
-      stat(stageLabels.Received,count(jobs,x=>x.r.stage==='Received'),t('Awaiting fit','Суулгах хүлээлттэй'),'teal'),
-      stat(t('Overdue','Хэтэрсэн'),count(jobs,x=>x.late),t('Past due date','Хугацаа өнгөрсөн'),'amber'));
-    const items=jobs.slice().sort((a,b)=>Number(b.active)-Number(a.active));
-    listing(t('Case tracking','Ажлын явц'),items.map(x=>({...x,flag:x.active,
-      search:[x.r.id,x.r.lab,x.r.work,personName(x.r.patient),clinician(x.r.dentist),stageLabels[x.r.stage]].join(' ')})),x=>{
-      const r=x.r,stage=following.get(r.stage), actions=[];
-      const work='#'+r.id+' · '+r.work+' · FDI '+(r.teeth||[r.tooth]).join(', ')+' · '+r.lab;
-      if(stage&&!readOnly&&(role!=='lab'||stage!=='Fitted')){
-        const move=t('Mark ','Шилжүүлэх · ')+stageLabels[stage];
-        actions.push(button(move,()=>form(move,personName(r.patient)+' · '+work+' · '+stageLabels[r.stage]+' → '+stageLabels[stage],
-          [],t('Confirm','Батлах'),'labStage',{id:r.id,stage}),'primary'));
+    const jobs=m.lab,tech=role==='lab'||role==='admin';
+    const holdTitle=t('QC hold','Шалгалтаар саатсан'),signed=t('QC signed','Шалгалт баталсан');
+    const overdue=t('Overdue','Хугацаа хэтэрсэн'),today=t('Due today','Өнөөдөр дуусах');
+    if(ctx.remote&&ctx.openPassports&&!readOnly&&role!=='lab'){
+      toolbar.append(button(t('New lab order','Шинэ захиалга'),()=>ctx.openPassports({newOrder:true}),'primary'));
+    }
+    const options=[
+      ['',t('All stages','Бүх үе шат'),()=>true],
+      ['hold',holdTitle,x=>x.held],
+      ['late',overdue,x=>x.late],
+      ['today',today,x=>x.dueToday],
+      ['review',t('Needs QC','Шалгах шаардлагатай'),x=>x.needsQc],
+      ...[...following.keys(),'Fitted','Cancelled'].map(k=>[k,stageLabels[k],x=>x.r.stage===k])
+    ];
+    const focus=jobs.find(x=>x.r.id===state.labId);
+    const filter=options.find(([key])=>key===state.labFilter)||options[0];
+    const stagePicker=el('select','ops-picker');
+    stagePicker.setAttribute('aria-label',t('Case stage or priority','Ажлын үе шат, төлөв'));
+    for(const [key,label,predicate] of options){
+      const option=el('option','',label+' · '+count(jobs,predicate));option.value=key;stagePicker.append(option);
+    }
+    stagePicker.value=filter[0];
+    const choose=key=>change({labFilter:key,labId:null,query:'',flag:false});
+    stagePicker.addEventListener('change',()=>choose(stagePicker.value));
+    const metric=(key,title,caption,style)=>{
+      const k=options.find(([v])=>v===key);
+      const b=button([el('span','ops-muted',title),el('b','',count(jobs,k[2])),el('small','',caption)],
+        ()=>choose(filter[0]===key?'':key));
+      b.className='ops-metric ops-cta lab-metric '+style;
+      b.setAttribute('aria-pressed',String(!focus&&filter[0]===key));
+      return b;
+    };
+    stats(metric('review',t('Needs QC','Шалгах шаардлагатай'),t('Review before receipt','Хүлээн авахаас өмнө шалгах'),'blue'),
+      metric('today',today,m.today,'teal'),
+      metric('late',overdue,t('Past due date','Дуусах өдөр өнгөрсөн'),'amber'),
+      metric('hold',holdTitle,t('Action required','Шийдэх шаардлагатай'),'amber'));
+    const data=(focus?[focus]:jobs.filter(filter[2])).map(x=>{
+      const r=x.r;
+      return {...x,flag:x.active,search:['#'+r.id,r.lab,r.work,r.shade,personName(r.patient),clinician(r.dentist),
+        stageLabels[r.stage],...(r.teeth||[r.tooth]),...r.history.map(e=>e.lot)].join(' ')};
+    });
+    const list=listing(t('Case tracking','Ажлын явц'),data,x=>{
+      const {r,latest,held,reviewed,needsQc}=x,stage=following.get(r.stage),actions=[];
+      const work='#'+r.id+' · '+r.work+' · FDI '+(r.teeth||[r.tooth]).join(', ');
+      const subtitle=[clinician(r.dentist),r.lab,r.shade?t('Shade ','Өнгө ')+r.shade:''].filter(Boolean).join(' · ');
+      const label=personName(r.patient)+' · '+work+' · '+subtitle;
+      const producing=r.stage==='In production';
+      if(!readOnly&&tech&&producing){
+        if(!reviewed){
+          const move=held?t('Resolve hold','Шалтгаан арилсан'):t('Sign QC','Шалгалт батлах');
+          const confirm=(name,label)=>({type:'checkbox',name,label,required:true,review:true});
+          actions.push(button(move,()=>form(move,label+(held?' · '+latest.note:''),
+            [textField('lot',t('Material lot · private','Материалын цуврал · дотоод')),
+              textField('note',held?t('How was the issue resolved?','Асуудлыг хэрхэн шийдсэн бэ?'):t('Private note (optional)','Дотоод тайлбар (заавал биш)'),held,240),
+              confirm('orderChecked',t('I checked the order, FDI teeth and requested shade.','Захиалга, шүдний дугаар болон өнгийг тулгасан.')),
+              confirm('finishChecked',t('I checked the finished work and packaging for handover.','Бэлэн ажил, хүлээлгэн өгөх савлагааг шалгасан.'))],
+            t('Sign QC','Шалгалт батлах'),'labReview',{id:r.id,qc:'cleared'}),'primary'));
+        }
+        if(!held){
+          const move=t('Put on hold','Түр саатуулах');
+          actions.push(button(move,()=>form(move,label,[textField('note',t('Reason and next step · private','Шалтгаан ба дараагийн алхам · дотоод'),true,240)],
+            move,'labReview',{id:r.id,qc:'hold'})));
+        }
       }
-      if(ctx.remote && ctx.openPassports && r.stage!=='Cancelled'){
+      if(stage&&!readOnly&&!needsQc&&(role!=='lab'||stage!=='Fitted')){
+        const move=stage==='In production'?t('Start production','Үйлдвэрлэл эхлэх'):stage==='Received'?
+          t('Confirm receipt','Хүлээн авсныг батлах'):t('Record fitting','Суулгалт бүртгэх');
+        const hint=stage==='Received'?t('Confirm only after the clinic receives this work.','Эмнэлэг хүлээн авсны дараа батална уу.'):
+          stage==='Fitted'?t('Confirm only after fitting.','Суулгасны дараа батална уу.'):t('Check the prescription before starting.','Эхлэхийн өмнө захиалгыг шалгана уу.');
+        actions.push(button(move,()=>form(move,label+' · '+hint,[],t('Confirm','Батлах'),'labStage',{id:r.id,stage}),'primary'));
+      }
+      if(ctx.remote&&ctx.openPassports&&['Received','Fitted'].includes(r.stage)){
         actions.push(button(t('Passport','Паспорт'),()=>ctx.openPassports({labId:r.id})));
       }
-      const meta=[tag(stageLabels[r.stage],x.active?'blue':'neutral'),x.late?tag(r.due,'warn'):el('small','ops-muted',r.due)];
-      return row(visitLink(r.patient),work,meta,actions);
-    },t('Open only','Нээлттэй'));
+      const priority=x.late?overdue+' · '+r.due:x.dueToday?today:r.due;
+      const tags=[tag(stageLabels[r.stage],x.active?'blue':'neutral'),tag(priority,x.late?'warn':x.dueToday?'good':'neutral')];
+      if(held)tags.push(tag(holdTitle,'warn'));
+      else if(reviewed)tags.push(tag(signed,'good'));
+      else if(needsQc)tags.push(tag(t('Needs QC','Шалгах шаардлагатай'),'warn'));
+      const summary=el('summary','',t('Order & history','Захиалга ба түүх')+' · '+r.history.length);
+      const events=r.history.map(event=>{
+        const text=event.qc==='hold'?holdTitle:event.qc==='cleared'?signed:stageLabels[event.stage];
+        return el('li','',el('b','',text),' · '+event.actor+' · '+plain(event.at).slice(0,16).replace('T',' '),
+          event.lot?el('span','',t('Lot ','Цуврал ')+event.lot):null,event.note?el('span','',event.note):null);
+      });
+      const details=el('details','ops-case-history',summary,
+        el('p','',r.instructions||t('No additional instructions.','Нэмэлт заавар алга.')),
+        el('ol','',events));
+      details.open=!!focus;
+      const top=row([el('strong','',work),visitLink(r.patient)],subtitle,tags,actions);
+      return el('article','ops-case'+(held?' is-held':''),top,
+        held?div('ops-hold-note',el('b','',holdTitle+' · '),latest.note):null,details);
+    },t('Open only','Нээлттэй'),focus?button(t('Show all cases','Бүгдийг харах'),()=>choose('')):stagePicker);
+    note(list,t('Holds appear first. Review instructions and record the material lot before handover. The clinical team records fitting.',
+      'Саатсан ажлууд эхэнд харагдана. Зааврыг шалгаж, материалын цувралыг хүлээлгэн өгөхөөс өмнө бүртгэнэ. Суулгалтыг эмнэлгийн баг бүртгэнэ.'));
   }
   if(state.tab==='stock'){
     const s=m.stock,windowLabel=t('Forecast','Тооцох хугацаа');

@@ -142,13 +142,13 @@ def _schedule(plan, total, today):
 
 def staff(db, method, body, who, branch):
     h.check(method in ('GET', 'POST'), 'Unsupported care operation.', 405)
-    manage = who['role'] in ('admin', 'lab')
+    manage = who['role'] in h.EQUIPMENT_ROLES
+    h.check(manage, 'This account cannot access equipment care.', 403)
     today = date.today()
     if method == 'POST':
         h.check(isinstance(body, dict))
         op = h.text(body.get('action'))
         h.check(op in FIELDS and set(body) <= FIELDS[op] | {'device', 'mode', 'version', 'action'})
-        h.check(manage or op == 'report', 'Only lab staff and administrators manage service records.', 403)
         h.text(body.get('device'))
         h.check(body.get('mode') in ('simulation', 'file'))
         h.number(body.get('version'), 0)

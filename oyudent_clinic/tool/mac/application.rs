@@ -49,6 +49,7 @@ unsafe extern "C" {
     #[link_name="objc_msgSend"] fn view_init(obj:Id,sel:Id,r:Rect,configuration:Id)->Id;
     #[link_name="objc_msgSend"] fn string(obj:Id,sel:Id,s:Str)->Id;
     #[link_name="objc_msgSend"] fn decode(obj:Id,sel:Id,s:Id,options:usize)->Id;
+    #[link_name="objc_msgSend"] fn user_script(obj:Id,sel:Id,source:Id,time:i64,main:i8)->Id;
     fn exit(code:i32)->!;
 }
 macro_rules! c {($s:literal)=>{ $s as *const _ as Str }}
@@ -92,6 +93,12 @@ static mut DELEGATE:Id=NIL;
 static mut CONTROL:Id=NIL;
 static mut PROCESS:Id=NIL;
 static mut HOME:Id=NIL;
+static mut SAMPLE_SCRIPT:Id=NIL;
+static mut SAMPLE_ORIGIN:Id=NIL;
+unsafe fn origin()->Id{
+    if let 0=SAMPLE_ORIGIN as usize{return ns!(b"http://127.0.0.1:8791/\0")}
+    SAMPLE_ORIGIN
+}
 unsafe fn join(left:Id,right:Id)->Id {one(left,sel!(b"stringByAppendingString:\0"),right)}
 unsafe fn resource(relative:Id)->Id{
     let bundle=get(cls!(b"NSBundle\0"),sel!(b"mainBundle\0"));
@@ -137,10 +144,39 @@ unsafe fn pick()->Id{
     }
     NIL
 }
-unsafe fn helper(joining:bool)->bool{
+// Read one complete response even when the helper writes its newline separately.
+unsafe fn greeting(file:Id)->Id{
+    let response=new!(b"NSMutableString\0");
+    loop{
+        let bytes=one(file,sel!(b"readDataOfLength:\0"),1 as Id);
+        if let 0=int(bytes,sel!(b"length\0")){return NIL}
+        let ch=decode(get(cls!(b"NSString\0"),sel!(b"alloc\0")),sel!(b"initWithData:encoding:\0"),bytes,4);
+        if let 0=ch as usize{return NIL}
+        if let 1=test(ch,sel!(b"isEqualToString:\0"),ns!(b"\n\0")){return response}
+        if let 0=test(ch,sel!(b"isEqualToString:\0"),ns!(b"\r\0")){set(response,sel!(b"appendString:\0"),ch)}
+        if let 128=int(response,sel!(b"length\0")){return NIL}
+        void(ch,sel!(b"release\0"));
+    }
+}
+unsafe fn prepare_sample(line:Id)->bool{
+    if let 0=line as usize{return false}
+    let valid=two(cls!(b"NSPredicate\0"),sel!(b"predicateWithFormat:argumentArray:\0"),
+        ns!(b"SELF MATCHES 'READY TOUR [0-9]{4,5} [A-Za-z0-9_-]{43}'\0"),new!(b"NSArray\0"));
+    if let 0=test(valid,sel!(b"evaluateWithObject:\0"),line){return false}
+    let fields=one(line,sel!(b"componentsSeparatedByString:\0"),ns!(b" \0"));
+    let port=one(fields,sel!(b"objectAtIndex:\0"),2 as Id);
+    let key=get(fields,sel!(b"lastObject\0"));
+    SAMPLE_ORIGIN=join(join(ns!(b"http://127.0.0.1:\0"),port),ns!(b"/\0"));
+    HOME=join(SAMPLE_ORIGIN,ns!(b"?station=tour\0"));
+    // Keep the temporary login out of the URL, the bundle and child process arguments.
+    let guard=join(join(ns!(b"if(window===top&&location.href==='\0"),HOME),ns!(b"'){window.oyudentOpenDoctor=true;window.oyudentTour='\0"));
+    SAMPLE_SCRIPT=join(join(guard,key),ns!(b"';}\0"));
+    true
+}
+unsafe fn helper(joining:bool,sample:bool)->bool{
     let runtime=python();
     if let 0=runtime as usize{
-        warn(ns!(b"Install Python 3.11 or later from python.org or Homebrew for local and shared workspaces. The demo runs without Python.\0"));
+        warn(ns!(b"The dentist sample and clinic modes need Python 3.11 or later from python.org or Homebrew. The offline admin demo runs without Python.\0"));
         return false
     }
     let args=get(cls!(b"NSMutableArray\0"),sel!(b"array\0"));
@@ -151,7 +187,7 @@ unsafe fn helper(joining:bool)->bool{
         let file=pick();
         if let 0=file as usize{return false}
         arg!(ns!(b"join\0"));arg!(file);
-    }else{arg!(ns!(b"local\0"))}
+    }else if sample{arg!(ns!(b"tour\0"))}else{arg!(ns!(b"local\0"))}
     let task=new!(b"NSTask\0");
     set(task,sel!(b"setExecutableURL:\0"),one(cls!(b"NSURL\0"),sel!(b"fileURLWithPath:\0"),runtime));
     set(task,sel!(b"setArguments:\0"),args);
@@ -165,9 +201,9 @@ unsafe fn helper(joining:bool)->bool{
     set(task,sel!(b"setStandardOutput:\0"),stdout);
     if let 1=test(task,sel!(b"launchAndReturnError:\0"),NIL){
         let file=get(stdout,sel!(b"fileHandleForReading\0"));
-        let bytes=one(file,sel!(b"readDataOfLength:\0"),6 as Id);
-        let line=decode(get(cls!(b"NSString\0"),sel!(b"alloc\0")),sel!(b"initWithData:encoding:\0"),bytes,4);
-        if let 1=test(line,sel!(b"isEqualToString:\0"),ns!(b"READY\n\0")){
+        let line=greeting(file);
+        let ready=if sample{prepare_sample(line)}else{match test(line,sel!(b"isEqualToString:\0"),ns!(b"READY\0")){1=>true,_=>false}};
+        if ready{
             CONTROL=get(stdin,sel!(b"fileHandleForWriting\0"));PROCESS=task;
             return true
         }
@@ -180,26 +216,28 @@ unsafe fn helper(joining:bool)->bool{
 unsafe fn select()->Id{
     loop{
         let a=dialogue(ns!(b"Oyudent Hospital\0"),
-            ns!(b"Explore with fictional data, use a separate clinic on this Mac, or connect to the main Windows PC with its trusted .oyuhospital file.\0"));
-        one(a,sel!(b"addButtonWithTitle:\0"),ns!(b"Open demo\0"));
+            ns!(b"Dentist sample opens Dental studios with fresh fictional records. It needs Python 3.11+. The offline admin demo runs without Python. Use This Mac or Join clinic for saved work.\0"));
+        one(a,sel!(b"addButtonWithTitle:\0"),ns!(b"Dentist sample\0"));
+        one(a,sel!(b"addButtonWithTitle:\0"),ns!(b"Offline admin demo\0"));
         one(a,sel!(b"addButtonWithTitle:\0"),ns!(b"This Mac\0"));
         one(a,sel!(b"addButtonWithTitle:\0"),ns!(b"Join clinic\0"));
         one(a,sel!(b"addButtonWithTitle:\0"),ns!(b"Quit\0"));
         let choice=int(a,sel!(b"runModal\0"));
         void(a,sel!(b"release\0"));
         match choice{
-            1000=>{
+            1000=>if helper(false,true){return ns!(b"Oyudent Hospital  /  Dentist sample  /  Temporary data\0")},
+            1001=>{
                 if demo::start(){HOME=ns!(b"http://127.0.0.1:8791/\0");return ns!(b"Oyudent Hospital  /  Demo\0")}
                 warn(ns!(b"Close any other copy of the hospital using port 8791, then retry.\0"));
             }
-            1001=>if helper(false){HOME=ns!(b"http://127.0.0.1:8791/?station=local\0");return ns!(b"Oyudent Hospital  /  This Mac\0")},
-            1002=>if helper(true){HOME=ns!(b"http://127.0.0.1:8791/?station=join\0");return ns!(b"Oyudent Hospital  /  Workstation\0")},
+            1002=>if helper(false,false){HOME=ns!(b"http://127.0.0.1:8791/?station=local\0");return ns!(b"Oyudent Hospital  /  This Mac\0")},
+            1003=>if helper(true,false){HOME=ns!(b"http://127.0.0.1:8791/?station=join\0");return ns!(b"Oyudent Hospital  /  Workstation\0")},
             _=>return NIL
         }
     }
 }
 unsafe fn local(url:Id)->bool{
-    match test(get(url,sel!(b"absoluteString\0")),sel!(b"hasPrefix:\0"),ns!(b"http://127.0.0.1:8791/\0")){
+    match test(get(url,sel!(b"absoluteString\0")),sel!(b"hasPrefix:\0"),origin()){
         1=>true,_=>false
     }
 }
@@ -221,10 +259,10 @@ unsafe extern "C" fn policy(_:Id,_:Id,_:Id,action:Id,block:*mut Policy){
     let mut decision=if local(url){1}else{0};
     if embedded{
         if let 1=test(path,sel!(b"hasPrefix:\0"),ns!(b"about:\0")){decision=1}
-        if let 1=test(path,sel!(b"hasPrefix:\0"),ns!(b"blob:http://127.0.0.1:8791/\0")){decision=1}
+        if let 1=test(path,sel!(b"hasPrefix:\0"),join(ns!(b"blob:\0"),origin())){decision=1}
     }
     if let 1=boolean(action,sel!(b"shouldPerformDownload\0")){
-        if let 1=test(path,sel!(b"hasPrefix:\0"),ns!(b"blob:http://127.0.0.1:8791/\0")){decision=2}
+        if let 1=test(path,sel!(b"hasPrefix:\0"),join(ns!(b"blob:\0"),origin())){decision=2}
         if local(url){decision=2}
     }
     ((*block).call)(block as Id,decision);
@@ -276,6 +314,12 @@ pub unsafe extern "C" fn main(_argc:i32,_argv:*const Str)->i32{
     let title=select();
     if let 0=title as usize{return 0}
     let config=new!(b"WKWebViewConfiguration\0");
+    if let 0=SAMPLE_SCRIPT as usize{}else{
+        set(config,sel!(b"setWebsiteDataStore:\0"),get(cls!(b"WKWebsiteDataStore\0"),sel!(b"nonPersistentDataStore\0")));
+        let script=user_script(get(cls!(b"WKUserScript\0"),sel!(b"alloc\0")),sel!(b"initWithSource:injectionTime:forMainFrameOnly:\0"),SAMPLE_SCRIPT,0,1);
+        set(get(config,sel!(b"userContentController\0")),sel!(b"addUserScript:\0"),script);
+        void(script,sel!(b"release\0"));
+    }
     let web=view_init(get(cls!(b"WKWebView\0"),sel!(b"alloc\0")),sel!(b"initWithFrame:configuration:\0"),frame(),config);
     set(web,sel!(b"setUIDelegate:\0"),DELEGATE);
     set(web,sel!(b"setNavigationDelegate:\0"),DELEGATE);

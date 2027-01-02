@@ -19,9 +19,13 @@ import time
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
+# The clinical "care" and "lab" scopes cover plans and case orders. They do
+# not grant access to machine status, service plans or the lab floor.
+EQUIPMENT_ROLES = ('admin', 'lab')
+SUPPLY_ROLES = ('admin', 'reception', 'stock')
 ROLES = {
     'admin': 'team hr schedule patients records care billing stock lab portal dashboard assistant catalog',
-    'doctor': 'schedule patients records care stock lab dashboard assistant',
+    'doctor': 'schedule patients records care lab dashboard assistant',
     'reception': 'schedule patients assistant',
     'billing': 'billing portal',
     'lab': 'lab',
@@ -313,6 +317,10 @@ def visible(data,role,patient,doctor_id=None):
             rows=[without(r,'history') for r in rows if r['status']=='approved']
         if patient is not None:
             rows=[without(r,'actor','reference','history') for r in rows if r['patient']==patient]
+        elif role=='doctor' and table=='lab':
+            # The next branch-wide ID prevents collisions with hidden orders.
+            result['nextLabId']=max((r['id'] for r in rows),default=0)+1
+            rows=[r for r in rows if r['dentist']==doctor_id]
         elif role=='doctor' and table in ('invoices','payments'):
             rows=[{k:r[k] for k in ('id','patient','dentist','date','amount')}
                   for r in rows if r['dentist']==doctor_id]
@@ -474,10 +482,29 @@ def validate_attachments(data):
         events=row['history']
         check(isinstance(events,list) and events)
         last=None
+        review=None
         for event in events:
             fields(event,'actor stage')
             date(event['at'])
             stage=event['stage']
+            if 'qc' in event:
+                check(last==stage=='In production' and event['qc'] in ('hold','cleared'),
+                      'Only work in production can be inspected.')
+                held=event['qc']=='hold'
+                check(set(event)=={'actor','stage','at','qc','note'} |
+                      (set() if held else {'lot','orderChecked','finishChecked'}),'Check the review fields.')
+                check(review!=event['qc'],'This inspection was already recorded.')
+                note=text(event['note'],optional=not (held or review=='hold'))
+                check(len(note)<=240 and (not note or note.isprintable()),'Use a short review note.')
+                if not held:
+                    lot=text(event['lot'])
+                    check(lot==lot.strip() and lot.isprintable() and len(lot)<=100 and
+                          event['orderChecked'] is True and event['finishChecked'] is True,
+                          'Confirm both checks and enter the material lot.')
+                review=event['qc']
+                continue
+            if stage=='Received':
+                check(review!='hold','Resolve the lab review before receipt.',409)
             check(stage=='Prescribed' if last is None else
                   last in LAB_NEXT and stage in (LAB_NEXT[last],'Cancelled'), 'Invalid lab status change.')
             last=stage
@@ -529,6 +556,83 @@ def validate_attendance(rows):
         shifts.sort(key=lambda shift: shift[0])
         for (_, end), (start, _) in zip(shifts, shifts[1:]):
             check(end is not None and end <= start, 'Shifts for this doctor cannot overlap.')
+
+def desk_availability(data, today=None):
+    """Next 31 calendar days of branch booking windows without personnel records."""
+    today = today or datetime.now().date()
+    days = [(today+timedelta(days=n)).isoformat() for n in range(31)]
+    roster = {(r['dentist'],r['day']): r for r in data.get('staffing', []) if days[0] <= r['day'] <= days[-1]}
+    contracts = {e['doctorId']:e for e in data.get('employees',[]) if e.get('doctorId')}
+    away = defaultdict(set)
+    for row in data.get('leaveRequests',[]):
+        if row['status']=='approved' and row['end'] >= days[0] and row['start'] <= days[-1]:
+            away[row['employee']].update(d for d in days if row['start'] <= d <= row['end'])
+    windows = []
+    for doctor in data['doctors']:
+        dentist = doctor['id']
+        contract = contracts.get(dentist)
+        for day in days:
+            row = roster.get((dentist,day))
+            blocked = contract and (day < contract['start'] or (contract['end'] and day > contract['end'])
+                                     or day in away[contract['id']])
+            if not row and not blocked:
+                continue  # No schedule is different from an explicitly unavailable day.
+            shift = None if blocked else row['shift']
+            gap = row.get('leave') if shift else None
+            if gap:
+                start, end = max(shift[0],gap[0]), min(shift[1],gap[1])
+                if [start,end] == shift:
+                    shift = gap = None
+                else:
+                    gap = [start,end] if start < end else None
+            windows.append(dict(dentist=dentist, day=day, shift=shift, leave=gap))
+    return windows
+
+
+def dental_review(db, branch, data, role, doctor_id):
+    """A doctor sees only their own source entries. The admin ledger stays private."""
+    if role != 'admin' and not (role == 'doctor' and doctor_id):
+        return {}
+    finished = {v['id'] for v in data['visits'] if v['stage']=='finished' and
+                (role=='admin' or v['dentist']==doctor_id)}
+    reviewed = {r['visit'] for r in data.get('tailan',[]) if r['visit'] in finished}
+    sources = []
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='dental_sources'").fetchone():
+        for visit, payload in db.execute("""SELECT visit, payload FROM dental_sources
+               WHERE id IN (SELECT MAX(id) FROM dental_sources WHERE branch=? GROUP BY visit)
+               ORDER BY id""", (branch,)):
+            if visit in finished and visit not in reviewed:
+                sources.append(json.loads(payload))
+    return dict(dentalSources=sources, reviewedDentalVisits=sorted(reviewed))
+
+
+def save_dental_source(db, branch, who, doctor_id, body):
+    """Append a clinician's transcription for admin review without granting aggregate access."""
+    check(who['role']=='doctor' and doctor_id, 'Only a linked dentist can prepare this record.',403)
+    check(set(body)=={'revision','record'} and isinstance(body['record'],dict))
+    rev, data = snapshot(db, branch)
+    check(number(body['revision'])==rev,'The chart changed. Refresh and review the visit.',409)
+    row = body['record']
+    visit = keyed(data['visits']).get(number(row['visit']))
+    check(visit and visit['dentist']==doctor_id and visit['patient']==number(row['patient']),
+          'Choose one of your own visits.',403)
+    check(not any(x['visit']==visit['id'] for x in data.get('tailan',[])),
+          'This visit was already reviewed. Ask an administrator for a correction.',409)
+    db.execute("""CREATE TABLE IF NOT EXISTS dental_sources(
+        id INTEGER PRIMARY KEY, branch INTEGER NOT NULL, visit INTEGER NOT NULL, payload TEXT NOT NULL)""")
+    db.execute("CREATE INDEX IF NOT EXISTS dental_source_visit ON dental_sources(branch,visit)")
+    row = dict(row, id=1, actor=who['user'], at=datetime.now(timezone.utc).isoformat().replace('+00:00','Z'))
+    validate_tailan([row], {visit['id']:visit})
+    last = db.execute("SELECT payload FROM dental_sources WHERE branch=? AND visit=? ORDER BY id DESC LIMIT 1",
+                      (branch,visit['id'])).fetchone()
+    if last:
+        row['id'] = json.loads(last[0])['id'] + 1
+    db.execute("INSERT INTO dental_sources(branch,visit,payload) VALUES(?,?,?)",
+               (branch,visit['id'],json.dumps(row)))
+    db.execute('UPDATE settings SET rev=rev+1 WHERE id=1')
+    audit(db,who['user'],branch,'Prepared dental visit '+str(visit['id'])+' for review')
+    return dict(revision=rev+1)
+
 
 def validate_tailan(rows, visits):
     """A correction appends a new classification. Never modify a finished visit."""
@@ -722,7 +826,8 @@ def check_history(table,prior,row,user):
             if prior['stage']=='Prescribed' and prior.get('blob') is None:
                 changes.extend(('blob','filename','sha256'))
             check(without(prior,*changes)==without(row,*changes),'Saved prescriptions are locked.',403)
-        check(len(events)==len(past)+int(not prior or prior['stage']!=row['stage']),
+        review=bool(events and isinstance(events[-1],dict) and 'qc' in events[-1] and len(events)>len(past))
+        check(len(events)==len(past)+int(not prior or prior['stage']!=row['stage'] or review),
               'Record each lab status separately.')
     elif prior:
         check(prior['patient']==row['patient'] and prior['date']==row['date']
@@ -815,6 +920,24 @@ def merge_rows(db,branch,who,key,old,before,after,doctor_id):
             check_visit(previous,row,role=='reception')
             if previous and role=='reception':
                 row=dict(full[ident],stage=row['stage'],checkedInAt=row['checkedInAt'])
+        if key=='lab':
+            if role=='doctor':
+                check(row['dentist']==doctor_id and (previous is not None or ident not in full),
+                      'Only change your own lab orders. Refresh the worklist.',403)
+            check(role!='lab' or row['stage']!='Fitted','Only the clinical team can record fitting.',403)
+            # Enforce QC at each new receipt, including jobs already in production.
+            # Never rewrite a receipt or invent sign-off in a historical record.
+            if previous and previous['stage']=='In production' and row['stage']=='Received':
+                check(previous['history'][-1].get('qc')=='cleared',
+                      'A technician must sign QC in Lab cases before receipt.',409)
+            if previous and row['stage']=='Cancelled':
+                check(not db.execute('SELECT 1 FROM passports WHERE branch=? AND labId=?',
+                                     (branch,ident)).fetchone(),
+                      'This case has an issued passport. Use its warranty record.',409)
+            history=row.get('history')
+            if isinstance(history,list) and history and isinstance(history[-1],dict) and 'qc' in history[-1]:
+                check(role in ('admin','lab'),'Only laboratory staff may sign the inspection.',403)
+                history[-1]['at']=datetime.now(timezone.utc).isoformat().replace('+00:00','Z')
         if key in ('lab','plans','attendance'):
             check_history(key,previous,row,user)
         if key=='files' or (key=='lab' and row.get('blob') is not None and
@@ -1089,13 +1212,15 @@ def dispatch(db,method,path,headers,body,phone=None,*,fiscal=False):
         check(role in ('admin','doctor'),'Only administrators and doctors can access doctor requests.',403)
         return request_module().staff_requests(db,method,path,body,who,branch)
     doctor_id=linked_doctor(db,who,branch)
-    can_monitor=bool(admin or role=='lab' or (role=='doctor' and doctor_id))
-    can_supply=bool(admin or role=='stock' or (role=='doctor' and doctor_id))
+    can_monitor=role in EQUIPMENT_ROLES
+    can_supply=role in SUPPLY_ROLES
     if route=='GET state':
         rev,data=snapshot(db,branch)
         monitor=can_monitor and equipment_available()
         return dict(revision=rev,doctorId=doctor_id,clinic=visible(data,role,who['patient'],doctor_id),
           floors=floor_module().visible(db,branch,data,role,doctor_id),
+          deskAvailability=desk_availability(data) if role in ('admin','reception') else [],
+          **dental_review(db,branch,data,role,doctor_id),
           equipmentAvailable=monitor,
           careAvailable=monitor and Path(__file__).with_name('care.py').is_file(),
           overviewAvailable=(can_monitor or can_supply) and equipment_available(),
@@ -1107,12 +1232,23 @@ def dispatch(db,method,path,headers,body,phone=None,*,fiscal=False):
           branches=[dict(r) for r in db.execute('SELECT id,name FROM branches WHERE id=? OR ? ORDER BY id',(branch,admin))],
           events=[dict(r) for r in db.execute('SELECT date,user,action FROM events WHERE branch=? ORDER BY id DESC LIMIT 40',(branch,))] if admin else [])
     check(role!='doctor' or doctor_id,'Approve your doctor invitation first.',403)
+    if route=='POST dental-source':
+        return save_dental_source(db,branch,who,doctor_id,body)
     if path=='floorplans':
         return floor_module().staff(db,method,body,who,branch,doctor_id)
     if route=='GET overview':
         check(can_monitor or can_supply, 'This account has no service summaries.', 403)
         check(equipment_available(), 'Service summaries are unavailable on this host.',503)
         return equipment_module().overview(db,branch,can_monitor,can_supply)
+    if path=='shift-handover' or route=='GET shift-inbox':
+        check(admin or role=='reception','Reception access required.',403)
+        if __package__:
+            from . import shift_handover
+        else:
+            import shift_handover
+        if path=='shift-inbox':
+            return dict(unread=shift_handover.unread(db,branch))
+        return shift_handover.staff(db,method,body,who,branch)
     if path=='hr':
         check(admin,'No HR access.',403)
         if __package__:
@@ -1192,9 +1328,13 @@ def dispatch(db,method,path,headers,body,phone=None,*,fiscal=False):
             db.execute("DELETE FROM files WHERE key=? AND owner=? AND branch=? AND scope IS NULL",(key,user,branch))
             return {}
         check(method=='GET')
-        blob=db.execute("SELECT data FROM files WHERE key=? AND ((branch=? AND scope='lab') OR (scope='files' AND ?))",
+        blob=db.execute("SELECT data,scope FROM files WHERE key=? AND ((branch=? AND scope='lab') OR (scope='files' AND ?))",
                         (key,branch,role in ('admin','doctor'))).fetchone()
         check(blob,'Attachment unavailable.',404)
+        if role=='doctor' and blob['scope']=='lab':
+            _,clinic=snapshot(db,branch)
+            check(any(r['dentist']==doctor_id and r.get('blob')==key for r in clinic.get('lab',[])),
+                  'Attachment unavailable.',404)
         return blob[0]
     check(admin,'Only an administrator can manage accounts and branches.',403)
     if route=='POST branch':

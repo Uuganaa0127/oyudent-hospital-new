@@ -1,4 +1,5 @@
 """Smart Supply integration tests using the isolated, synthetic Hospital fixture."""
+from datetime import date, timedelta
 import json
 from pathlib import Path
 import sys
@@ -27,19 +28,22 @@ class SupplyTests(HospitalFixture):
         self.act('order', 2, token, id=ident, supplier='Local supplier', expected=request['today'])
         return ident
 
-    def test_authority_doctor_projection_and_audit(self):
+    def test_authority_reception_projection_and_audit(self):
         with self.denied(401):
             self.request('GET', 'supply')
-        for role in ('reception', 'billing', 'lab', 'doctor', 'patient'):
+        for role in ('billing', 'lab', 'doctor', 'patient'):
             token = self.user(role, patient=1 if role == 'patient' else None)
             with self.denied(403):
                 self.read(token)
             with self.denied(403):
                 self.act('request', 0, token, **ITEM)
         stock = self.user('stock')
+        desk = self.user('reception')
         doctor, _ = self.joined_doctor()
         before = self.state()['revision']
-        result = self.act('request', 0, doctor, note='Restock cabinet', **ITEM)
+        with self.denied(403):
+            self.act('request', 0, doctor, **ITEM)
+        result = self.act('request', 0, desk, note='Restock cabinet', **ITEM)
         ident = result['orders'][0]['id']
         for action in ('approve', 'cancel', 'order', 'receive'):
             with self.denied(403):
@@ -49,14 +53,100 @@ class SupplyTests(HospitalFixture):
         self.act('approve', 1, id=ident)
         self.act('order', 2, stock, id=ident, supplier='Local supplier')
         full = self.read(stock)['orders'][0]
-        self.assertEqual(full['requestedBy'], 'joined-doctor')
+        self.assertEqual(full['requestedBy'], 'reception-1')
         self.assertEqual(full['note'], 'Restock cabinet')
-        self.assertEqual([e['actor'] for e in full['history']], ['joined-doctor', 'manager', 'stock-1'])
-        projected = self.read(doctor)['orders'][0]
+        self.assertEqual([e['actor'] for e in full['history']], ['reception-1', 'manager', 'stock-1'])
+        with self.denied(403):
+            self.read(doctor)
+        projected = self.read(desk)['orders'][0]
         self.assertEqual(projected, dict(full, requestedBy='', history=[], supplier='', note=''))
         self.assertNotIn('Demo patient', json.dumps(self.read()))
         self.assertEqual(self.state()['revision'], before)
         self.assertEqual(len([e for e in self.state()['events'] if 'Smart Supply' in e['action']]), 3)
+
+    def test_linked_doctor_can_chart_without_stock_or_inventory_controls(self):
+        doctor, ident = self.joined_doctor()
+        token = self.request('POST', 'login', body=dict(user='joined-doctor', password=self.password))
+        self.assertNotIn('stock', token['scopes'])
+        ordered = self.ordered()
+        self.act('receive', 3, id=ordered, **RECEIPT)
+        stock_before = self.state()['clinic']['tables']
+        self.assertTrue(stock_before['stock'] and stock_before['usage'])
+        state = self.state(doctor)
+        self.assertFalse(state['supplyAvailable'])
+        self.assertFalse(state['overviewAvailable'])
+        for key in ('stock', 'usage'):
+            self.assertNotIn(key, state['clinic']['tables'])
+            state['clinic']['tables'][key] = stock_before[key]
+            with self.denied(403):
+                self.save(state, doctor)
+            del state['clinic']['tables'][key]
+        state['clinic']['entries'].append(dict(id=1, patient=1, tooth=11, serviceId=1,
+            service='Consultation', dentist=ident, price=30000, date=DAY, material='', lot='',
+            note='Fictional tooth check', visitId=None))
+        self.save(state, doctor)
+        self.assertEqual(self.state(doctor)['clinic']['entries'][0]['tooth'], 11)
+        after = self.state()['clinic']['tables']
+        for key in ('stock', 'usage'):
+            self.assertEqual(after[key], stock_before[key])
+
+    def test_reception_only_requests_in_own_branch(self):
+        self.request('POST', 'branch', self.owner, dict(name='West'))
+        desk = self.user('reception')
+        state = self.state(desk)
+        self.assertTrue(state['supplyAvailable'])
+        self.assertFalse(state['hrAvailable'])
+        self.assertFalse(state['equipmentAvailable'])
+        with self.denied(403):
+            self.read(desk, 2)
+        with self.denied(403):
+            self.act('request', 0, desk, branch=2, **ITEM)
+        result = self.act('request', 0, desk, note='Private request', **ITEM)
+        self.assertEqual((result['stock'], result['usage']), ([], []))
+        self.assertEqual(result['orders'][0]['note'], '')
+        ident = result['orders'][0]['id']
+        for action in ('approve', 'cancel', 'order', 'receive'):
+            with self.denied(403):
+                self.act(action, 1, desk, id=ident)
+        self.act('approve', 1, id=ident)
+        self.act('order', 2, id=ident, supplier='Private supplier')
+        full = self.read()
+        self.assertNotIn('stock', full)
+        self.assertNotIn('usage', full)
+        self.assertEqual(self.read(desk)['orders'][0],
+                         dict(full['orders'][0], requestedBy='', history=[], supplier='', note=''))
+        self.assertEqual(self.read(branch=2)['orders'], [])
+
+    def test_reception_sees_lots_and_forecast_without_clinical_or_stock_ledger_access(self):
+        desk = self.user('reception')
+        today = date.fromisoformat(self.read(desk)['today'])
+        start = (today - timedelta(days=28)).isoformat()
+        old = (today - timedelta(days=29)).isoformat()
+        view = self.state()
+        view['clinic']['entries'].append(dict(
+            id=1, patient=1, tooth=11, serviceId=1, service='Consultation', dentist='d1',
+            price=30000, date=start + DAY[10:], material='Composite', lot='abc', note='Sensitive', visitId=None))
+        lot = dict(ITEM, id=4, lot='abc', minimum=1, quantity=5, received=old, expiry=RECEIPT['expiry'])
+        movement = dict(id=1, stock=4, kind='Opening count', on=old, delta=10, balance=10, note='')
+        usage = [
+            movement,
+            dict(movement, id=2, kind='Use', delta=-1, balance=9, note='Outside window'),
+            dict(movement, id=3, kind='Treatment', on=start, entry=1, patient=1, tooth=11,
+                 delta=-2, balance=7, note='Private treatment'),
+            dict(movement, id=4, kind='Use', on=start, delta=-1, balance=6, note='Private usage'),
+            dict(movement, id=5, kind='Use', on=today.isoformat(), delta=-1, balance=5, note='Today'),
+        ]
+        view['clinic']['tables'].update(stock=[lot], usage=usage)
+        self.save(view)
+        for result in (self.read(desk), self.act('request', 0, desk, **ITEM)):
+            self.assertEqual(result['stock'], [lot])
+            self.assertEqual(result['usage'], [dict(stock=4, on=start, kind='Use', delta=-3)])
+        state = self.state(desk)
+        for table in ('stock', 'usage', 'employees'):
+            self.assertNotIn(table, state['clinic']['tables'])
+        state['clinic']['tables']['stock'] = [dict(lot, quantity=9)]
+        with self.denied(403):
+            self.save(state, desk)
 
     def test_branch_isolation_and_open_material_unit_key(self):
         self.request('POST', 'branch', self.owner, dict(name='West'))
@@ -115,7 +205,18 @@ class SupplyTests(HospitalFixture):
                          delta=-2, balance=8, note='Private treatment')
         view['clinic']['tables'].update(stock=[lot], usage=[movement, treatment])
         self.save(view)
+        doctor, dentist_id = self.joined_doctor()
+        chart = self.state(doctor)
+        self.assertFalse({'stock', 'usage'}.intersection(chart['clinic']['tables']))
+        prior = chart['clinic']['entries'][0]
+        self.assertEqual((prior['material'], prior['lot']), ('Composite', 'abc'))
+        chart['clinic']['entries'].append(dict(prior, id=2, dentist=dentist_id, tooth=12,
+                                               material='', lot='', note='Fictional follow-up'))
+        original_usage = self.state()['clinic']['tables']['usage']
+        self.save(chart, doctor)
         before = self.state()
+        self.assertEqual(before['clinic']['tables']['usage'], original_usage)
+        self.assertEqual(before['clinic']['tables']['stock'], [lot])
         with self.denied(400):
             self.act('receive', 3, stock, id=ident, **dict(RECEIPT, expiry='2098-01-01'))
         result = self.act('receive', 3, stock, id=ident, **dict(RECEIPT, quantity=6))

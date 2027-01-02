@@ -84,7 +84,7 @@ def visible(db, branch, data, role, doctor_id):
         result['presence'] = [dict(id=row[0],status=row[1],checked=row[2],expires=row[2]+TTL)
                               for row in db.execute('SELECT chair,status,checked FROM room_checks WHERE branch=? AND checked>?',
                                                     (branch,time.time()-TTL)) if row[0] in visible_ids]
-    if role in ('admin','lab') or (role == 'doctor' and doctor_id):
+    if role in h.EQUIPMENT_ROLES:
         result['lab'] = saved(db, branch, 'lab')
     return result
 

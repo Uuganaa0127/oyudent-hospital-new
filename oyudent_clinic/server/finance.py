@@ -18,6 +18,7 @@ else:
 METHODS = ('Cash', 'Card', 'Bank transfer', 'Other')
 TAX_TYPES = ('VAT_ABLE', 'VAT_FREE', 'VAT_NOT_PAYER')
 ACTIONS = {
+    'reconcile': {'date', 'opening', 'actual', 'note', 'previous', 'movements'},
     'expense': {'date', 'category', 'supplier', 'description', 'amount', 'method', 'due'},
     'settle': {'id', 'date', 'amount', 'method'},
     'settings': {'merchantTin', 'branchNo', 'districtCode', 'posNo', 'vatRegistered',
@@ -120,6 +121,66 @@ def _label(value, limit, optional=False):
     h.check(len(value) <= limit and not re.search(r'[\x00-\x1f\x7f\ud800-\udfff]', value),
             f'Enter up to {limit} characters on one line.')
     return value
+
+
+def _movements(journal):
+    """Host-local, whole-MNT tender flows, independent of unpaid accruals."""
+    days = {}
+    for item in journal:
+        if item['kind'] not in ('payment', 'settlement'):
+            continue
+        day = days.setdefault(item['date'], {})
+        row = day.setdefault(item['method'], dict(received=0, spent=0, entries=0))
+        row['received' if item['kind'] == 'payment' else 'spent'] += item['amount']
+        row['entries'] += 1
+    return days
+
+
+def _checks(db, branch, movements):
+    # Keep reconciliation snapshots separate from the POS event stream so
+    # existing installations can still read expenses and receipt history.
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='finance_counts'").fetchone():
+        return []
+    rows = db.execute("""SELECT id,day,at,actor,data FROM finance_counts
+                         WHERE branch=? ORDER BY day DESC, id DESC""", (branch,))
+    checks = []
+    for ident, day, at, actor, raw in rows:
+        item = json.loads(raw)
+        checks.append(dict(item, id=ident, date=day, at=at, actor=actor,
+                           changed=item['movements'] != movements.get(day, {})))
+    return checks
+
+
+def _reconcile(db, branch, user, body, today, data, expenses):
+    """Record a count, never an adjusting entry or a lock on future work."""
+    day = body['date']
+    h.date(day, day=True)
+    h.check(day <= today, 'Select today or an earlier day.')
+    current = _movements(_journal(data, expenses.values())).get(day, {})
+    h.check(body.get('movements') == current, 'Payments changed. Refresh and check this day again.', 409)
+    opening = h.number(body['opening'], 0, h.MAX_MONEY)
+    actual = body['actual']
+    h.check(isinstance(actual, dict) and set(actual) == set(METHODS), 'Enter a count for every method.')
+    difference = {}
+    for method in METHODS:
+        cash = method == 'Cash'
+        value = h.number(actual[method], 0 if cash else -h.MAX_MONEY, h.MAX_MONEY)
+        row = current.get(method, {})
+        expected = (opening if cash else 0) + row.get('received', 0) - row.get('spent', 0)
+        difference[method] = h.number(value - expected, -(2**53 - 1))
+    previous = h.number(body['previous'], 0)
+    note = _label(body.get('note', ''), 240, True)
+    h.check(note or not any(difference.values()), 'Explain each difference before saving.')
+    h.check(note or not previous, 'Add a reason for revising the previous count.')
+    db.execute("""CREATE TABLE IF NOT EXISTS finance_counts(
+        id INTEGER PRIMARY KEY, branch INTEGER NOT NULL, day TEXT NOT NULL,
+        at TEXT NOT NULL, actor TEXT NOT NULL, data TEXT NOT NULL)""")
+    last = db.execute('SELECT max(id) FROM finance_counts WHERE branch=? AND day=?', (branch, day)).fetchone()[0]
+    h.check(previous == (last or 0), 'Another count was saved. Refresh and review it first.', 409)
+    item = dict(movements=current, opening=opening, actual=actual, difference=difference, note=note)
+    cur = db.execute("""INSERT INTO finance_counts(branch,day,at,actor,data) VALUES(?,?,?,?,?)""",
+                     (branch, day, datetime.now(timezone.utc).isoformat(), user, json.dumps(item)))
+    h.audit(db, user, branch, f'Finance · Day close {day} #{cur.lastrowid}')
 
 
 def _expense(action, body, expenses, today):
@@ -275,6 +336,8 @@ def _post(db, body, who, branch, today, state, data, allow_send, digest):
         h.check(body.get('confirm') is True, 'Confirm this receipt before sending.')
     h.check(h.number(body.get('version'), 0) == version,
             'Finance changed. Refresh and review the latest records.', 409)
+    if action == 'reconcile':
+        return _reconcile(db, branch, who['user'], body, today, data, expenses)
     if action in ('expense', 'settle'):
         event = _expense(action, body, expenses, today)
     elif action == 'settings':
@@ -323,8 +386,11 @@ def staff(db, method, body, who, branch, *, allow_send=False, digest=None):
     if not admin:
         for receipt in receipts.values():
             receipt.update(payload=None, result=None)
+    journal = _journal(data, expenses.values())
+    movements = _movements(journal)
     return dict(version=version, revision=revision, today=today, printReceipt=print_receipt,
+                movements=movements, counts=_checks(db, branch, movements),
                 settings=settings if admin else None, configured=bool(settings.get('verified')),
                 vatRegistered=settings.get('vatRegistered'), allowSend=bool(admin and allow_send and digest),
-                expenses=list(reversed(expenses.values())), journal=_journal(data, expenses.values()),
+                expenses=list(reversed(expenses.values())), journal=journal,
                 receipts=sorted(receipts.values(), key=lambda r: r['updatedAt'], reverse=True))

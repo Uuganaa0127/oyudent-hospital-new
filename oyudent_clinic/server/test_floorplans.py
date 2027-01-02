@@ -144,6 +144,7 @@ class FloorPlans(HospitalFixture):
         self.assertNotIn('lab',self.state(front)['floors'])
         self.assertNotIn('presence',self.state(lab)['floors'])
         own = self.state(doctor)['floors']
+        self.assertEqual(set(own), {'clinic', 'presence'})
         self.assertEqual(own['clinic']['items'],[b])
         self.assertEqual(len(own['presence']),1)
         check = own['presence'][0]
@@ -248,6 +249,8 @@ class FloorPlans(HospitalFixture):
         self.change(layout)
         lab = self.user('lab')
         self.assertEqual(self.state(lab)['floors'], {'lab':layout})
+        dentist, _ = self.joined_doctor()
+        self.assertEqual(set(self.state(dentist)['floors']), {'clinic', 'presence'})
         self.assertIsNone(self.state(branch=2)['floors']['lab'])
         with self.denied(403):
             self.state(lab,branch=2)

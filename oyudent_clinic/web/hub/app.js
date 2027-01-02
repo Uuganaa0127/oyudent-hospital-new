@@ -12,11 +12,19 @@ const launcher=window.OyudentLauncher;
 const tourKey=tour?window.oyudentTour:null;
 const openFinance=tour&&window.oyudentOpenFinance===true;
 const openChairs=tour&&window.oyudentOpenChairs===true;
+const openDesk=tour&&window.oyudentOpenDesk===true;
+const openDoctor=tour&&window.oyudentOpenDoctor===true;
+const openHandover=tour&&window.oyudentOpenHandover===true;
+delete window.oyudentOpenHandover;
+delete window.oyudentOpenDoctor;
+delete window.oyudentOpenDesk;
 delete window.oyudentOpenChairs;
 if(tour){delete window.oyudentTour;delete window.oyudentOpenFinance}
 let hrTab='people',scheduleDoctor='',labMap=false,layoutEditor=null;
+let deskView={},reportView={},deskShift=null;
 let autoDemo=tour,chairState={},scheduleView='agenda',equipmentFocus,overviewPoll=0;
 function releasePanels(){
+ deskShift=null;
  ++overviewPoll;
  layoutEditor?.dispose();layoutEditor=null;
  window.OyudentFloors?.dispose();
@@ -28,7 +36,7 @@ function releasePanels(){
  window.OyudentHR?.unmount();
 }
 function resetPanels(){
- releasePanels();hrTab='people';scheduleDoctor='';chairState={};scheduleView='agenda';equipmentFocus=undefined;labMap=false;
+ releasePanels();deskView={};reportView={};hrTab='people';scheduleDoctor='';chairState={};scheduleView='agenda';equipmentFocus=undefined;labMap=false;
 }
 let passportView={},directoryState={},department=null,lastScreen='';
 let c,session,meta,rev,raw,section='overview',pid=null,date=M.day(new Date()),tooth=null,filter='',caseName='',tab='timeline',stale=false,busy=false,refreshing=false,epoch=0,lastInput=Date.now();
@@ -58,6 +66,8 @@ const paths={
  smile:'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M7 13q5 8 10 0M9 8v1m6-1v1',
  rim:'M3 6h18M3 15l18-4M3 20h18M12 3v18',
  arch:'M4 20C0-1 24-1 20 20h-4c2-15-10-15-8 0z',
+ cad:'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5v5',
+ nightguard:'M20 14A9 9 0 0 1 10 3a9 9 0 1 0 10 11ZM17 3v6m-3-3h6',
  camera:'M3 7h5l2-3h4l2 3h5v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
  logout:'M11 4H4v16h7M9 12h12m-5-5 5 5-5 5'
 };
@@ -76,7 +86,7 @@ const own=k=>rows(k).filter(r=>r.patient===pid);
 const clinical=()=>session.role==='admin'||(session.role==='doctor'&&!!meta.doctorId&&c.doctors.some(d=>d.id===meta.doctorId));
 const reception=()=>['admin','reception'].includes(session.role);
 const branch=()=>meta.branches.find(b=>b.id===session.branch);
-const workspace=()=>launcher.workspace(session.role,clinical(),ops.tabsFor({clinic:c,role:session.role,doctorId:meta.doctorId,branch:branch()}),T,equipment(),care(),supply(),finance(),hr());
+const workspace=()=>launcher.workspace(session.role,clinical(),ops.tabsFor({clinic:c,role:session.role,doctorId:meta.doctorId,branch:branch()}),T,equipment(),care(),supply(),finance(),hr(),!!window.OyudentFrontDesk,!!window.OyudentReporting);
 const pages=()=>Object.keys(workspace().names);
 function notice(s){
  let n=$('feedback');if(!n){n=document.createElement('div');n.id='feedback';n.setAttribute('role','status');document.body.append(n)}
@@ -93,9 +103,10 @@ function modal(title,content,ok,submit){
   try{await submit(Object.fromEntries(new FormData(form)),form);d.close()}catch(ex){error(ex)}finally{ok.disabled=false}};
  document.body.append(d);d.showModal();return d;
 }
-const equipment=()=>!!(remote&&session&&meta?.equipmentAvailable&&window.OyudentEquipment&&(clinical()||session.role==='lab'));
+const equipment=()=>!!(remote&&session&&meta?.equipmentAvailable&&window.OyudentEquipment&&['admin','lab'].includes(session.role));
 const care=()=>!!(equipment()&&meta.careAvailable&&window.OyudentCare);
-const supply=()=>!!(remote&&session&&meta?.supplyAvailable&&window.OyudentSupply&&(clinical()||session.role==='stock'));
+const supply=()=>!!(remote&&session&&meta?.supplyAvailable&&window.OyudentSupply&&
+ (session.role==='admin'||session.role==='stock'||session.role==='reception'&&window.OyudentFrontDesk));
 const finance=()=>!!(remote&&session&&meta?.financeAvailable&&window.OyudentFinance&&canBill());
 const hr=()=>!!(remote&&session?.role==='admin'&&meta?.hrAvailable&&window.OyudentHR&&window.OyudentDoctors);
 async function serviceRequest(owner,branchId,page,body){
@@ -118,6 +129,8 @@ async function serviceRequest(owner,branchId,page,body){
   }
    if(page==='hr')return data;
    if(page==='finance')return {...data,invoices:rows('invoices'),payments:rows('payments')};
+   // Reception receives only the supply service's limited stock and daily usage view.
+   if(owner.role==='reception')return data;
    return {...data,stock:rows('stock'),usage:rows('usage')};
  }finally{if(body)busy=false}
 }
@@ -160,15 +173,15 @@ async function homeStatus(){
    if(machines)renderReadings(machines.devices);
    if(plans)showCare(plans.devices.flatMap(d=>d.plans).filter(p=>['due','overdue'].includes(p.due)).length,
     plans.devices.flatMap(d=>d.issues).filter(i=>i.status==='open').length);
-   if(orders)showSupply(ops.inventory(rows('stock'),rows('usage'),M.day(new Date())).low,
+   if(orders)showSupply(ops.inventory(orders.stock??rows('stock'),orders.usage??rows('usage'),M.day(new Date())).low,
     orders.orders.filter(o=>['requested','approved','ordered','partial'].includes(o.status)).length);
    return;
   }
   const result=await link.api('overview');
   if(!current())return;
-  if(result.devices)renderReadings(result.devices);
-  if(result.care)showCare(result.care.due,result.care.issues);
-  if(result.supply)showSupply(result.supply.low,result.supply.orders);
+  if(equipment()&&result.devices)renderReadings(result.devices);
+  if(care()&&result.care)showCare(result.care.due,result.care.issues);
+  if(supply()&&result.supply)showSupply(result.supply.low,result.supply.orders);
   if((result.revision!==rev||stale)&&!editing())await refresh(true);
  }catch(ex){
   if(!current())return;
@@ -218,7 +231,10 @@ function editFloor(layout,devices=[]){
   onClose:back,openEquipment:()=>{if(here()&&!busy){labMap=false;go('equipment')}}});
  window.scrollTo?.(0,0);
 }
-async function canLeaveLayout(){
+const financeEditing=()=>!!window.OyudentFinance?.dirty?.();
+async function canLeaveWorkspace(){
+ if(deskShift?.dirty())return askUser(T('Discard the unsent reception note?','Илгээгээгүй тэмдэглэлийг орхих уу?'));
+ if(financeEditing())return askUser(T('Discard unsaved Finance changes?','Санхүүгийн хадгалаагүй өөрчлөлтийг орхих уу?'));
  return !layoutEditor?.dirty()||await askUser(T('Discard unsaved layout changes?','Хадгалаагүй зураглалын өөрчлөлтийг цуцлах уу?'));
 }
 function context(){
@@ -233,10 +249,15 @@ function context(){
   setPresence:(id,status)=>updateFloor(owner,branchId,screen,{action:'presence',id,status}),
   openLabMap:meta.floors&&Object.hasOwn(meta.floors,'lab')&&equipment()?()=>{if(here()){labMap=true;go('equipment')}}:undefined,
   showEquipment:()=>{if(here()){labMap=false;go('equipment')}},
+  openLabCase:id=>{if(here()&&section===screen){department={tab:'lab',labId:id};go('operations')}},
   hasSupply:supply(),supplyRequest:body=>serviceRequest(owner,branchId,'supply',body),
   careRequest:body=>serviceRequest(owner,branchId,'care',body),
   openCare:care()?id=>machine('care',id):undefined,openMachine:id=>machine('equipment',id),
-  openStock:supply()?()=>{if(here()){department={tab:'stock',flag:false};go('operations')}}:undefined,
+  returnToDesk:screen==='supply'&&reception()&&window.OyudentFrontDesk?()=>{if(here()&&section===screen)go('frontdesk')}:undefined,
+  openStock:supply()&&owner.role!=='reception'?()=>{
+   if(!here()||section!==screen)return;
+   department={tab:'stock',flag:false};go('operations');
+  }:undefined,
   onChairDay:day=>{if(session===owner&&session.branch===branchId)date=day},sign,active,touch:()=>{lastInput=Date.now()},scope:session,clinic:c,role:session.role,doctorId:meta.doctorId,branch:branch(),branches:meta.branches,mn,now:new Date(),actor:session.user,
  openPatient:pages().includes('patients')?openPatient:undefined,openSection:go,openPassports:pages().includes('passports')?openPassports:undefined,ask:showBrief,commit,commitMany,api:link.api,remote,modal,E,T,notice,error,patient:patient(pid),rows};
 }
@@ -335,7 +356,7 @@ async function commitMany(changes){
  finally{busy=false}
 }
 const commit=(k,rows)=>commitMany({[k]:rows});
-function editing(){return !!layoutEditor||!!document.querySelector('dialog[open],input:focus,select:focus,textarea:focus')||!!document.querySelector('#ops form,[data-invite-busy]')}
+function editing(){return !!layoutEditor||deskShift?.dirty()||financeEditing()||!!document.querySelector('dialog[open],input:focus,select:focus,textarea:focus')||!!document.querySelector('#ops form,[data-invite-busy]')}
 async function refresh(manual=false,id=null){
  if(id&&refreshing){$('branch').value=session.branch;return}
  if(!session||busy||refreshing||(!manual&&editing()))return;
@@ -393,12 +414,20 @@ async function login(username=null){
     try{
      const actor=await link.login(false,id,tourKey);
      const state=await link.api('state');
-     session=actor;ingest(state);lastInput=Date.now();render();
+     session=actor;ingest(state);lastInput=Date.now();if(actor.role==='reception'&&window.OyudentFrontDesk)section='frontdesk';render();
     }catch(ex){error(ex)}
     finally{busy=false;form.querySelectorAll('button').forEach(b=>b.disabled=false)}
    };
    form.onclick=e=>{const choice=e.target.closest('[data-do=tourRole]');if(choice)enter(choice.dataset.id)};
-   if(autoDemo){autoDemo=false;if(openFinance)section='finance';if(openChairs){section='appointments';scheduleView='map'}await enter('preview')}
+   if(autoDemo){
+    autoDemo=false;
+    if(openDesk){section='frontdesk';deskView={visit:5}}
+    if(openFinance)section='finance';
+    if(openChairs){section='appointments';scheduleView='map'}
+    if(openDoctor)section='studios';
+    if(openHandover)section='assistants';
+    await enter(openDoctor?'dentist':'preview');
+   }
    return;
   }
   const {setup}=tour?{setup:false}:await link.api('status');if(!$('login'))return;
@@ -410,7 +439,7 @@ async function login(username=null){
     const actor=await link.login(setup,form.user.value.trim(),form.password.value);form.password.value='';
     const state=await link.api('state');
     if(actor.role==='patient'||(actor.role==='doctor'&&!state.doctorId&&!window.OyudentDoctors)){await link.logout();throw Error(T('Open All Flutter apps to use the patient portal or finish doctor approval.','Бүх апп хэсгээс өвчтөний портал эсвэл эмчийн зөвшөөрлийг нээнэ үү.'))}
-    session=actor;ingest(state);lastInput=Date.now();
+    session=actor;ingest(state);lastInput=Date.now();if(actor.role==='reception'&&window.OyudentFrontDesk)section='frontdesk';
     if(query.get('station')==='passports'&&pages().includes('passports'))section='passports';
     render();
    }catch(ex){error(ex)}finally{button.disabled=false}
@@ -419,7 +448,7 @@ async function login(username=null){
 }
 function chairView(kind,ask=false){
  if(!pages().includes('appointments'))return;
- scheduleView=kind==='map'?'map':'agenda';
+ scheduleView=kind==='map'?'map':kind==='week'&&session.role==='doctor'?'week':'agenda';
  chairState.openSecretary=ask;
  go('appointments');
 }
@@ -452,21 +481,134 @@ function staffWorkspace(view){
   const panel=document.createElement('div');panel.id='ops';host.replaceChildren(panel);
   ops.render(panel,{...context(),hrOnly:key},{tab:key});
  };
- window.OyudentHR.mount({...context(),hrTab,onHRTab:key=>{if(current())hrTab=key},
+ const payrollMonth=department?.payrollMonth;department=null;
+ window.OyudentHR.mount({...context(),hrTab,payrollMonth,onHRTab:key=>{if(current())hrTab=key},
   hrRequest:body=>serviceRequest(owner,site,'hr',body),
-  renderWorkforce:host=>legacy(host,'workforce'),renderShifts:host=>legacy(host,'shifts'),
+  renderShifts:host=>legacy(host,'shifts'),
   renderDoctors:(host,startInvite=false)=>{if(current())window.OyudentDoctors.render(host,{...doctorContext(host),startInvite})}
  },view);
+}
+function showDesk(id){
+ if(!session||!reception()||!window.OyudentFrontDesk||!c.visits.some(v=>v.id===id))return;
+ deskView={visit:id};go('frontdesk');
+}
+function showReport(id){
+ if(session?.role!=='admin'||!window.OyudentReporting||!c.visits.some(v=>v.id===id&&v.stage==='finished'))return;
+ reportView={visit:id};go('reporting');
+}
+function shiftWorkspace(view){
+ const owner=session,site=owner.branch;
+ const valid=()=>session===owner&&site===owner.branch&&section==='deskShift'&&view.isConnected&&reception();
+ const request=async body=>{
+  if(!valid()||busy)throw Error(T('Reopen the handover.','Тайланг дахин нээнэ үү.'));
+  if(body)busy=true;
+  try{
+   const data=await link.api('shift-handover',body?'POST':'GET',body);
+   if(valid()&&data.revision!==rev){
+    const latest=await link.api('state');
+    if(valid()){ingest(latest);syncLabel()}
+   }
+   return data;
+  }finally{if(body)busy=false}
+ };
+ deskShift=window.OyudentDeskShift.mount(view,{valid,request,role:owner.role,t:T,mn,branch:branch().name,
+  confirm:askUser,lock,lookup:{doctor,patient:id=>patient(id)?.name||'#'+id},
+  back:async()=>{if(await canLeaveWorkspace()&&valid()&&!busy)go('frontdesk')}});
+}
+function deskWorkspace(view){
+ const owner=session,site=session.branch,stamp=epoch;
+ const current=()=>session===owner&&site===owner.branch&&stamp===epoch&&section==='frontdesk'&&!busy&&reception();
+ window.OyudentFrontDesk.mount({...context(),deskAvailability:meta.deskAvailability,
+  openSupply:supply()?()=>{if(current())go('supply')}:undefined,
+  openShift:remote&&window.OyudentDeskShift?()=>{if(current())go('deskShift')}:undefined,
+  deskRegister:()=>{if(current())register()},
+  deskBook:(id,proposal)=>{if(current()&&(id==null||patient(id)))book(id,proposal||{})},
+  deskMove:id=>{if(current())moveVisit(id)},
+  deskTransition:(action,id)=>{if(current()&&['arrive','missed','undoMissed'].includes(action))return transition(action,id)},
+  deskReport:owner.role==='admin'&&window.OyudentReporting?id=>{if(current())showReport(id)}:undefined,
+  openPatient:id=>{if(current())openPatient(id)}
+ },view,deskView);
+ checkInbox();
+}
+async function checkInbox(){
+ if(!remote||!session||section!=='frontdesk'||!reception()||document.hidden||!window.OyudentDeskShift)return;
+ const owner=session,site=session.branch,host=$('workspace');
+ try{
+  const data=await link.api('shift-inbox');
+  if(session!==owner||site!==owner.branch||section!=='frontdesk'||!host.isConnected)return;
+  const button=host.querySelector('[data-fd="shift"]');
+  if(!button)return;
+  button.querySelector('.desk-unread')?.remove();
+  if(data.unread>0){
+   const chip=document.createElement('b');chip.className='desk-unread';chip.textContent=data.unread;
+   chip.title=T('Awaiting confirmation','Хүлээн авахыг хүлээж буй');button.append(chip);
+  }
+ }catch(e){if(e.status===401&&session===owner)lock()}
+}
+setInterval(checkInbox,30000);
+function visitHandoff(v){
+ if(v.stage!=='finished')return '';
+ if(reception()&&window.OyudentFrontDesk)return btn('deskVisit',T('Check-out','Үдэлт'),'mini','frontdesk',v.id);
+ if(!window.OyudentReporting||!Array.isArray(meta.dentalSources)||!clinical()||v.dentist!==meta.doctorId)return '';
+ if(meta.reviewedDentalVisits?.includes(v.id))return '<small>'+T('Reviewed','Хянасан')+'</small>';
+ const saved=meta.dentalSources.some(s=>s.visit===v.id);
+ return btn('dentalDraft',saved?T('Edit draft','Ноорог засах'):'ЭММ-18','mini','reporting',v.id);
+}
+function reviewReminder(){
+ if(!window.OyudentReporting||!clinical())return '';
+ const admin=session.role==='admin';
+ if(!admin&&!Array.isArray(meta.dentalSources))return '';
+ const prepared=new Set([...(meta.reviewedDentalVisits||[]),...(meta.dentalSources||[]).map(x=>x.visit)]);
+ const ids=admin?window.OyudentReporting.pending(c):c.visits.filter(v=>v.dentist===meta.doctorId&&v.stage==='finished'&&!prepared.has(v.id)).map(v=>v.id);
+ if(!ids.length)return '';
+ return '<div class="hrow panel dental-review"><div><strong>'+T('Dental records to review','Шалгах амны хөндийн бүртгэл')+' · '+ids.length+
+  '</strong><small>'+T('All periods in this branch','Салбарын бүх хугацаа')+'</small></div>'+
+  btn(admin?'reviewVisit':'dentalDraft',T('Review next','Дараагийнхыг шалгах'),'mini','reporting',ids[0])+'</div>';
+}
+function clinicianDraft(id){
+ if(session?.role!=='doctor'||!clinical()||!window.OyudentReporting||!Array.isArray(meta.dentalSources))return;
+ const visit=c.visits.find(v=>v.id===id&&v.dentist===meta.doctorId&&v.stage==='finished');
+ if(!visit||meta.reviewedDentalVisits?.includes(id))return;
+ const owner=session,site=session.branch,stamp=epoch;
+ const same=()=>owner===session&&owner.branch===site&&stamp===epoch;
+ const save=async(key,rows)=>{
+  if(key!=='tailan'||rows.length!==1||rows[0].visit!==id||!same()||stale||busy||refreshing)
+   throw Error(T('Refresh and reopen the visit.','Мэдээллийг шинэчилж үзлэгээ дахин нээнэ үү.'));
+  busy=true;
+  try{
+   await link.api('dental-source','POST',{revision:rev,record:rows[0]});
+   if(!same())return;
+   stale=true;
+   const fresh=await link.api('state');
+   if(!same())return;
+   ingest(fresh);render();
+   notice(T('Draft saved for administrator review','Нооргийг удирдлагын хяналтад хадгаллаа'));
+  }catch(ex){
+   if(same()&&(!ex.status||ex.status===409||stale)){stale=true;syncLabel()}
+   if(!ex.status)throw Error(T('Refresh to check the saved draft before retrying.','Дахин оролдохын өмнө нооргийг шинэчилж шалгана уу.'));
+   throw ex;
+  }finally{busy=false}
+ };
+ window.OyudentReporting.record({...context(),clinic:{...c,tables:{...c.tables,
+  tailan:meta.dentalSources.filter(s=>s.visit===id)}},commit:save},visit);
 }
 function appointmentWorkspace(view){
  const owner=session,branchId=session.branch;
  const map=scheduleView==='map'&&!!window.OyudentChairs;
+ const dentist=owner.role==='doctor'&&clinical(),week=dentist&&scheduleView==='week';
  const selectors='<div class="schedule-tabs" role="group" aria-label="'+T('Schedule view','Харагдац')+'">'+
-  btn('chairView',T('Agenda','Жагсаалт'),map?'':'selected','agenda','agenda')+
+  btn('chairView',T('Agenda','Жагсаалт'),map||week?'':'selected','agenda','agenda')+
+  (dentist?btn('chairView',T('Week','7 хоног'),week?'selected':'','','week'):'')+
   btn('chairView',T('3D chairs','3D сандал'),map?'selected':'','chairs','map')+'</div>';
  view.innerHTML='<div class="day-tools">'+selectors+'<div class="actions">'+
   btn('secretary',T('AI Secretary','AI нарийн бичиг'),'secretary-link','secretary')+
-  (map?'':booking())+'</div></div>'+(map?'<div id="chairDesk"></div>':schedule(false));
+  (map?'':booking())+'</div></div>'+(map?'<div id="chairDesk"></div>':week?'<div id="ops"></div>':schedule(false));
+ if(week){
+  ops.render($('ops'),{...context(),departments:['appointments'],onScheduleDay:day=>{
+   if(owner===session&&branchId===session.branch&&section==='appointments'&&scheduleView==='week')date=day;
+  }},{tab:'appointments',date});
+  return;
+ }
  if(!map){
   const picker=$('scheduleDoctor');
   if(picker)picker.onchange=()=>{scheduleDoctor=picker.value;render()};
@@ -531,8 +673,8 @@ function roleOverview(){
  }else if(role==='lab'&&m.lab){
   const open=m.lab.filter(x=>x.active);
   stats=[[T('Open cases','Нээлттэй ажил'),open.length,'lab'],[T('Due today','Өнөөдөр'),open.filter(x=>x.r.due===m.today).length,'time'],
-    [T('Overdue','Хоцорсон'),open.filter(x=>x.late).length,'review'],[T('Received','Хүлээж авсан'),open.filter(x=>x.r.stage==='Received').length,'flow']];
-  items=open.map(({r})=>['#'+r.id+' · '+r.work,r.stage,r.due]);
+    [T('Overdue','Хоцорсон'),open.filter(x=>x.late).length,'review'],[T('QC holds','Шалгалтаар саатсан'),open.filter(x=>x.held).length,'flow']];
+  items=open.map(({r,held,needsQc})=>['#'+r.id+' · '+r.work,held?T('QC hold','Саатсан'):needsQc?T('Review required','Хянах шаардлагатай'):r.stage,r.due]);
  }else if(role==='billing'&&m.billing){
   const b=m.billing;
   stats=[[T('Invoiced','Нэхэмжилсэн'),money(b.invoiced),'billing'],[T('Collected','Төлсөн'),money(b.collected),'flow'],
@@ -557,12 +699,13 @@ function render(){
  root.innerHTML='<div class="surface"><header class="htop">'+logo+search+
  (tour?'<button type="button" class="tour-role" data-do="signout" title="'+T('Switch demo role','Туршилтын эрх солих')+'">'+icon('patients')+E(model.badge)+'</button>':profile)+
  '<div class="tools">'+(meta.branches.length>1?'<select id="branch" aria-label="Clinic">'+meta.branches.map(b=>opt(b.id,b.name,br.id)).join('')+'</select>':'<b class="branch">'+E(br.name)+'</b>')+
- '<button type="button" id="sync" data-do="refresh"></button>'+btn('language',mn?'EN':'MN','quiet')+btn('dark',T('Appearance','Өнгө'),'square','moon')+(remote&&!tour?btn('signout',T('Sign out','Гарах'),'square','logout'):'')+'</div></header>'+
+ '<button type="button" id="sync" data-do="refresh"></button>'+btn('language',mn?'EN':'MN','quiet')+btn('dark',T('Appearance','Өнгө'),'square','moon')+(remote&&!tour?btn('signout',T('Sign out','Гарах'),'square','logout'):'')+
+ '<button type="button" class="hbtn square top-settings" data-do="nav" data-id="settings" title="'+E(labels.settings)+'" aria-label="'+E(labels.settings)+'"'+(section==='settings'?' aria-current="page"':'')+'>'+icon('settings')+'</button></div></header>'+
  '<main class="content" id="workspace"></main></div>'+
  '<nav id="mainDock" aria-label="'+T('Main menu','Үндсэн цэс')+'">'+dockMarkup(model)+'</nav>';
  syncLabel();
  if($('branch'))$('branch').onchange=async e=>{
-  if(busy||!await canLeaveLayout()){e.target.value=session.branch;return}
+  if(busy||!await canLeaveWorkspace()){e.target.value=session.branch;return}
   refresh(true,+e.target.value);
  };
  const view=$('workspace');
@@ -575,7 +718,7 @@ function render(){
   window.OyudentDoctors.inbox(view,doctorContext(view));
  }
  else if(section==='overview'){
-  view.innerHTML=launcher.home(model,context(),icon)+'<div class="home-detail" id="today">'+
+  view.innerHTML=launcher.home(model,context(),icon)+reviewReminder()+'<div class="home-detail" id="today">'+
    (clinical()||reception()?schedule(true):roleOverview())+'</div>';
   homeStatus();
  }
@@ -587,7 +730,7 @@ function render(){
  else if(section==='supply'&&supply())window.OyudentSupply.mount(context(),view);
  else if(section==='hr'&&hr())staffWorkspace(view);
  else if(section==='finance'&&finance()){
-  const ctx=context(),owner=session,site=session.branch,review=department?.tab==='billing';
+  const ctx=context(),owner=session,site=session.branch,review=department?.tab==='billing',financeTab=department?.financeTab;
   department=null;
   const valid=()=>session===owner&&session.branch===site&&section==='finance'&&view.isConnected&&finance();
   const lookup=async (key,body)=>{
@@ -597,25 +740,29 @@ function render(){
    return result;
   };
   const open=id=>{if(valid()&&!busy)openPatient(id,'plans')};
-  window.OyudentFinance.mount({...ctx,tour,financeTab:review?'collections':'reports',
+  window.OyudentFinance.mount({...ctx,tour,financeTab:review?'collections':financeTab||'reports',
    financeRequest:body=>serviceRequest(owner,site,'finance',body),
    taxCodes:()=>lookup('finance-codes'),posInfo:()=>lookup('finance-pos'),
    findTin:registration=>lookup('finance-tin',{registration}),
    openBill:id=>{const invoice=rows('invoices').find(r=>r.id===+id);if(invoice)open(invoice.patient)},
-   renderCollections:host=>ops.render(host,{...context(),collectionsOnly:true,openPatient:open},{tab:'billing',flag:review}),
+   renderCollections:(host,dueOnly)=>ops.render(host,{...context(),collectionsOnly:true,openPatient:open},{tab:'billing',flag:review||dueOnly}),
    renderTaxes:(host,data)=>window.HospitalTaxes.render(host,data,T)
   },view);
  }
+ else if(section==='frontdesk'&&reception())deskWorkspace(view);
+ else if(section==='deskShift'&&reception())shiftWorkspace(view);
+ else if(section==='reporting'&&session.role==='admin')window.OyudentReporting.mount({...context(),sources:meta.dentalSources||[]},view,reportView);
  else if(section==='appointments')appointmentWorkspace(view);
  else if(section==='operations'){
   view.innerHTML='<div id="ops"></div>';
-  ops.render($('ops'),{...context(),financeEnabled:finance(),hrEnabled:hr()},department);department=null;
+  ops.render($('ops'),{...context(),departments:model.departments},department);
+  department=null;
  }
  else if(section==='passports')window.OyudentPassports.render(view,context(),passportView,()=>refresh(true));
  else if(section==='patients'&&pid)view.innerHTML=record(patient(pid));
  else if(section==='patients')directory(view);
  else if(section==='studios')view.innerHTML=heading(labels.studios,T('Open a study here, or choose Files inside a patient chart.','Студи нээх эсвэл өвчтөний картын файлыг сонгоно уу.'))+studioGrid(false);
- else if(section==='assistants')view.innerHTML=brief();
+ else if(section==='assistants')handover(view);
  else if(section==='settings')view.innerHTML=settings();
  else view.innerHTML=schedule(false);
 }
@@ -637,7 +784,7 @@ function visitRow(v,showDay=false){
  const outcome=!reception()?'':v.missed?btn('undoMissed',T('Undo missed','Буцаах'),'mini att-change','',v.id):
   window.OyudentIntake?.canMarkMissed(v)?btn('missed',T('Mark missed','Ирээгүй'),'mini att-change','',v.id):'';
  const mins=v.startedAt&&v.endedAt?Math.max(0,Math.round((Date.parse(v.endedAt)-Date.parse(v.startedAt))/60000)):v.minutes;
- return '<div class="visit"><time>'+M.clock(new Date(v.start))+'<small>'+(showDay?shortDate(v.start):mins+' '+T('min','мин'))+'</small></time><button class="identity" data-do="patient" data-id="'+p.id+'">'+avatar(p)+'<span><strong>'+E(p.name)+'</strong><small>'+E(v.service)+'</small></span></button><span class="dentist">'+E(doctor(v.dentist))+'<small>'+E(c.doctors.find(d=>d.id===v.dentist)?.room||'')+'</small></span>'+visitLabel(v)+'<div class="actions">'+act+outcome+(v.stage==='booked'&&reception()?btn('moveVisit',T('Reschedule','Цаг солих'),'square','moveVisit',v.id)+btn('cancel',T('Cancel visit','Цуцлах'),'square','close',v.id):'')+'</div></div>';
+ return '<div class="visit"><time>'+M.clock(new Date(v.start))+'<small>'+(showDay?shortDate(v.start):mins+' '+T('min','мин'))+'</small></time><button class="identity" data-do="patient" data-id="'+p.id+'">'+avatar(p)+'<span><strong>'+E(p.name)+'</strong><small>'+E(v.service)+'</small></span></button><span class="dentist">'+E(doctor(v.dentist))+'<small>'+E(c.doctors.find(d=>d.id===v.dentist)?.room||'')+'</small></span>'+visitLabel(v)+'<div class="actions">'+act+outcome+visitHandoff(v)+(v.stage==='booked'&&reception()?btn('moveVisit',T('Reschedule','Цаг солих'),'square','moveVisit',v.id)+btn('cancel',T('Cancel visit','Цуцлах'),'square','close',v.id):'')+'</div></div>';
 }
 function schedule(home){
  const day=home?M.day(new Date()):date;
@@ -713,9 +860,13 @@ function record(p){
  '<div class="tabs">'+Object.keys(tabs).map(k=>btn('tab',tabs[k],tab===k?'selected':'quiet',({timeline:'tooth',visits:'appointments',files:'files',plans:'plans',passports:'passports'})[k],k)).join('')+'</div><div class="stack">'+
  (tab==='visits'?'<section class="panel">'+(appointmentList||empty(T('No visits','Үзлэг алга')))+'</section>':tab==='files'?filePanel():tab==='plans'?chartFinance():tab==='timeline'?(active.length?'<div class="panel">'+active.map(v=>visitRow(v,true)).join('')+'</div>':'')+timeline():btn('nav',T('Lab queue','Лаборатори'),'primary','operations','operations'))+'</div>';
 }
-function studioGrid(fromCase,small=false){
+function studioGrid(fromCase){
  const opts=studios.list(mn).filter(([id])=>!fromCase||id!=='jaw');
- return '<div class="studioGrid '+(small?'compact':'')+'">'+opts.slice(0,small?4:opts.length).map(([id,name,i,desc],j)=>'<button class="studio" data-do="'+(fromCase?'caseStudio':'studio')+'" data-id="'+id+'"><span class="tile tone'+j%4+'">'+icon(i)+'</span><span><strong>'+E(name)+'</strong>'+(small?'':'<small>'+E(desc)+'</small>')+'</span>'+icon('arrow')+'</button>').join('')+'</div>';
+ const group=(title,items,style)=>'<section class="studio-group"><h2>'+title+'</h2><div class="studioGrid '+style+'">'+
+  items.map(([id,name,i,desc],j)=>'<button type="button" class="studio" data-do="'+(fromCase?'caseStudio':'studio')+'" data-id="'+id+'"><span class="tile tone'+j%4+'">'+icon(i)+'</span><span><strong>'+E(name)+'</strong><small>'+E(desc)+'</small></span>'+icon('arrow')+'</button>').join('')+'</div></section>';
+ const design=([id])=>['cad','splint','nightguard'].includes(id);
+ return group(T('Design','Загварчлал'),opts.filter(design),'design-tools')+
+  group(T('Measurements and imaging','Хэмжилт ба дүрслэл'),opts.filter(item=>!design(item)),'scan-tools');
 }
 function filePanel(){
  const files=own('files'),cases=Array.from(new Set([caseName,...files.map(f=>f.case)])),cur=files.filter(f=>f.case===caseName);
@@ -802,6 +953,10 @@ async function transition(act,id){
  const at=new Date().toISOString(),edit={arrive:{stage:'arrived',checkedInAt:at},cancel:{stage:'cancelled'},missed:{stage:'cancelled',missed:true},undoMissed:{stage:'booked'},start:{startedAt:at},finish:{endedAt:at,stage:'finished'}}[act];
  const row={...v,...edit};if(act==='undoMissed')delete row.missed;
  await commit('visits',[row]);if(act==='start')openPatient(v.patient);
+ if(act==='finish'&&!stale&&session&&c.visits.some(r=>r.id===v.id&&r.stage==='finished')){
+  if(session.role==='admin')showDesk(v.id);
+  else clinicianDraft(v.id);
+ }
 }
 function note(){
  const p=patient(pid);
@@ -855,12 +1010,36 @@ function settings(){
  item(T('Display','Дэлгэц'),T('Language and appearance','Хэл, өнгө'),btn('language',mn?'English':'Монгол')+btn('dark',T('Switch theme','Өнгө солих'),'','moon'))+
  (remote&&session.role==='admin'?'<h2>'+T('Recent branch activity','Салбарын сүүлийн үйлдлүүд')+'</h2>'+meta.events.slice(0,12).map(e=>item(e.action,e.user+' · '+e.date)).join(''):'')+'</section>';
 }
-function brief(){
- return heading(T('Clinic assistant','Эмнэлгийн туслах'),T('Live counts for your role and current branch.','Таны эрхэд тохирсон салбарын дүн.'))+
- '<div class="stack"><section class="panel"><div class="hrow"><h2>'+T('Shift handover','Ээлж хүлээлцэх')+'</h2>'+'</div>'+
- ops.brief(context()).split('\n').slice(1).map(s=>item(s.split(' ')[0].toUpperCase(),s.slice(s.indexOf(' ')+1).replaceAll('=','  ').replaceAll(', ','    ·    '))).join('')+
- '</section><section class="panel"><h2>'+T('Local AI draft','Дотоод AI ноорог')+'</h2><p>'+T('On request the server sends only appointment totals to its configured local Ollama model. Check the draft before use. No actions run automatically.','Хүсэлтээр зөвхөн цаг захиалгын тоог дотоод Ollama загварт илгээнэ. Нооргийг шалгана уу. Автомат өөрчлөлт хийхгүй.')+'</p>'+
- (remote?btn('draft',T('Draft handover','Ноорог бэлдэх'),'primary','assistants'):empty(T('Available on a configured clinic server.','Тохируулсан сервер шаардлагатай.')))+'<p id="draftOutput" role="status"></p></section></div>';
+function handover(view){
+ const ctx=context(),site=session.branch,owner=session;
+ view.innerHTML=heading(T('Branch summary','Салбарын тойм'),T('Exports exclude names and pay amounts.','Экспортод нэр, цалингийн дүн орохгүй.'))+
+ '<div id="handover"></div><section class="panel"><h2>'+T('Local AI draft','Дотоод AI ноорог')+'</h2><p>'+T('On request the server sends only appointment totals to its configured local Ollama model. Check the draft before use. No actions run automatically.','Хүсэлтээр зөвхөн цаг захиалгын тоог дотоод Ollama загварт илгээнэ. Нооргийг шалгана уу. Автомат өөрчлөлт хийхгүй.')+'</p>'+
+ (remote?btn('draft',T('Draft visit summary','Үзлэгийн тойм бэлдэх'),'primary','assistants'):empty(T('Available on a configured clinic server.','Тохируулсан сервер шаардлагатай.')))+'<p id="draftOutput" role="status"></p></section>';
+ const host=$('handover');
+ const valid=()=>session===owner&&site===owner.branch&&section==='assistants'&&host.isConnected;
+ const open=key=>{
+  if(!valid()||busy)return;
+  if(key==='schedule'){date=M.day(new Date());scheduleDoctor='';return chairView('agenda')}
+  if(key==='stock'&&ctx.openStock)return ctx.openStock();
+  if((key==='equipment'&&equipment())||(key==='care'&&care())){
+   equipmentFocus=undefined;labMap=false;return go(key);
+  }
+  if(/^lab-(hold|late|today|Received)$/.test(key)&&workspace().departments.includes('lab')){
+   department={tab:'lab',labFilter:key.slice(4)};return go('operations');
+  }
+  if(/^payroll-\d{4}-\d\d$/.test(key)&&hr()){
+   hrTab='payroll';department={payrollMonth:key.slice(8)};return go('hr');
+  }
+  if(['workforce','payroll','attendance'].includes(key)&&hr()){hrTab=key;return go('hr')}
+  if(['collections','expenses','receipts','reconcile'].includes(key)&&finance()){
+   department=key==='collections'?{tab:'billing',flag:true}:{financeTab:key};
+   return go('finance');
+  }
+  const tab=key==='collections'?'billing':key;
+  if(workspace().departments.includes(tab)){department={tab,flag:true};go('operations')}
+ };
+ if(host)window.OyudentHandover.mount(host,{role:ctx.role,branch:site,rev,valid,lock,open,icon,t:T,e:E,
+  m:ops.model(ctx),finance:finance(),hr:hr(),overview:care()&&meta.overviewAvailable,read:key=>link.api(key)}).catch(ex=>{if(valid())error(ex)});
 }
 function showBrief(s){modal(T('Department summary','Хэсгийн тайлан'),'<p style="white-space:pre-wrap">'+E(s)+'</p><p>'+T('Review these counts in Operations before making changes.','Үйл ажиллагаа хэсэгт тоог шалгана уу.')+'</p>')}
 root.addEventListener('change',e=>{
@@ -873,7 +1052,7 @@ root.onclick=async ev=>{
  const b=ev.target.closest('[data-do]');if(!b||busy||b.closest('#ops'))return;
  const {do:a,id}=b.dataset;
  try{
-  if(layoutEditor&&['nav','find','refresh','language','signout','chairView','secretary'].includes(a)&&!await canLeaveLayout())return;
+  if((layoutEditor||deskShift?.dirty()||financeEditing())&&['nav','find','refresh','language','signout','chairView','secretary'].includes(a)&&!await canLeaveWorkspace())return;
   if(a==='language'){mn=!mn;localStorage.setItem('oyudent.language',mn?'mn':'en');return session?render():login()}
   if(a==='classic'){if(session&&session.role!=='admin')return;if(tour)return;if(!session||await askUser(T('Open the advanced workspace? Complete edits first. Shared workspaces require another sign-in.','Flutter систем нээх үү? Засварыг хадгална уу. Дахин нэвтрэх шаардлагатай.')))lock(true);return}
   if(a==='retry')return login();
@@ -885,7 +1064,7 @@ root.onclick=async ev=>{
   if(['start','finish','review','tooth','note','entry','plan'].includes(a)&&!clinical())return;
   if(['pay','invoice'].includes(a)&&!canBill())return;
   if(['patient','find','tab'].includes(a)&&!pages().includes('patients'))return;
-  if(a==='draft'&&!pages().includes('assistants'))return;
+  if(a==='draft'&&(!pages().includes('assistants')||section!=='assistants'))return;
   switch(a){
    case 'department':case 'priority':
     if(id==='billing'&&finance()){department={tab:id,flag:a==='priority'};go('finance');break}
@@ -912,6 +1091,9 @@ root.onclick=async ev=>{
    case 'secretary':chairView('map',true);break;
    case 'find':find();break;
    case 'refresh':await refresh(true);break;
+   case 'deskVisit':showDesk(+id);break;
+   case 'reviewVisit':showReport(+id);break;
+   case 'dentalDraft':clinicianDraft(+id);break;
    case 'new':register();break;
    case 'edit':register(patient(pid));break;
    case 'patient':openPatient(id);break;
@@ -926,7 +1108,7 @@ root.onclick=async ev=>{
    case 'study':if(clinical())studies.inspect(context(),+id);break;
    case 'currentPhoto':if(clinical()&&chosenPhoto)await studios.action(context(),'preview',chosenPhoto,caseName);break;
    case 'file':case 'preview':case 'phone':case 'studio':case 'caseStudio':
-    if(clinical())await studios.action(context(),a,id,caseName,name=>{caseName=name;chosenPhoto=null;rimView='front';render()});break;
+    if(clinical())await studios.action({...context(),icon},a,id,caseName,name=>{caseName=name;chosenPhoto=null;rimView='front';render()});break;
    case 'draft':{
     const out=$('draftOutput');out.textContent=T('Preparing…','Бэлдэж байна…');b.disabled=true;
     try{const r=await link.api('briefing'+(mn?'/mn':''));out.textContent=r.draft}catch(e){out.textContent=e.message;if(e.status===401)lock()}finally{b.disabled=false}
@@ -940,11 +1122,11 @@ window.addEventListener('keydown',e=>{
   e.preventDefault();chairView('map',true);
  }
 });
-window.addEventListener('keydown',e=>{if(session&&pages().includes('patients')&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();find()}});
+window.addEventListener('keydown',e=>{if(session&&pages().includes('patients')&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(!editing())find()}});
 for(const type of ['pointerdown','keydown','wheel'])window.addEventListener(type,()=>{lastInput=Date.now()},{passive:true,capture:true});
 function checkIdle(){if(remote&&session&&Date.now()-lastInput>=15*60000){lock();return true}return false}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!checkIdle())homeStatus()});
-setInterval(()=>{if(!checkIdle()&&remote&&!document.hidden&&!(section==='overview'&&meta?.overviewAvailable))refresh()},10000);
+setInterval(()=>{if(!checkIdle()&&remote&&!document.hidden&&!(section==='overview'&&meta?.overviewAvailable&&(equipment()||supply())))refresh()},10000);
 window.addEventListener('storage',e=>{if(!remote&&e.key===M.key){stale=true;syncLabel();if(!editing())refresh(true)}});
 if(remote)login();
 else try{

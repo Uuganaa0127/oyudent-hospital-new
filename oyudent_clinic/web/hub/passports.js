@@ -79,7 +79,8 @@ async function render(view,ctx,state,refresh){
  const tag=(value,style='')=>'<span class="rp-tag '+style+'">'+E(value)+'</span>';
  const definition=(k,v)=>'<div><dt>'+E(k)+'</dt><dd>'+E(v)+'</dd></div>';
  const order=r=>'#'+r.id+' · '+kind(r.work)+' · FDI '+(r.teeth||[r.tooth]).join(', ');
- const status=({r,p})=>pending(p)?tag(T('Review due','Хүлээгдэж буй'),'wait'):p?tag(T('Issued','Олгосон')):ready(r)?
+ const status=({r,p})=>r.stage==='In production'&&r.history.at(-1)?.qc==='hold'?tag(T('QC hold','Шалгалтаар саатсан'),'wait'):
+  pending(p)?tag(T('Review due','Хүлээгдэж буй'),'wait'):p?tag(T('Issued','Олгосон')):ready(r)?
   tag(T('Ready','Бэлэн'),'blue'):tag(r.stage==='Prescribed'?T('Prescribed','Захиалсан'):T('In production','Хийгдэж буй'),'muted');
  const opts=(v,l,selected)=>'<option value="'+E(v)+'"'+(v===selected?' selected':'')+'>'+E(l)+'</option>';
  const choose=(title,key,items)=>'<label>'+E(title)+'<select name="'+key+'" required>'+opts('',T('Select…','Сонгох…'))+items+'</select></label>';
@@ -126,13 +127,14 @@ async function render(view,ctx,state,refresh){
    definition(T('Lab order','Захиалга'),'#'+r.id+' · '+r.lab)+definition(T('Dentist','Эмч'),doctor(r.dentist))+
    (p?definition(T('Material lot','Материалын цуврал'),p.lot)+definition(T('Issued by','Олгосон'),p.issuedBy+' · '+date(p.issuedAt)):
     definition(T('Ordered','Захиалсан'),r.created)+definition(T('Due date','Хугацаа'),r.due))+'</dl>'+
+    (r.shade?'<p>'+T('Shade','Өнгө')+' · '+E(r.shade)+'</p>':'')+
     (r.instructions?'<details><summary>'+T('Original order instructions','Анхны захиалгын заавар')+'</summary><p>'+E(r.instructions)+'</p></details>':'')+'</section>';
   if(!p){
    const done=ready(r);
-   const next=r.stage==='Prescribed'?T('Start production','Үйлдвэрлэж эхлэх'):T('Mark received','Хүлээн авсан');
+   const next=T('Open lab case','Ажлын явцыг нээх');
    detail.innerHTML=header+'<div class="rp-empty">'+icon('file')+'<h2>'+(done?T('Ready for a passport','Паспорт олгоход бэлэн'):T('Waiting for completion','Дуусгахыг хүлээж байна'))+'</h2><p>'+
     (done?(tech?T('Add the material, production date, care and warranty details.','Материал, огноо, арчилгаа, баталгааны мэдээлэл оруулна уу.'):T('The lab can now issue this certificate.','Лаборатори гэрчилгээ олгох боломжтой.')):
-     T('Record production and receipt before issuing the certificate.','Гэрчилгээ олгохын өмнө үйлдвэрлэлт болон хүлээн авсан төлөвийг бүртгэнэ үү.'))+'</p>'+
+     T('Review production, quality checks and receipt in Lab cases.','Лабораторийн ажил дотроос үйлдвэрлэлт, шалгалт, хүлээн авалтыг хянана уу.'))+'</p>'+
     (done?(tech?btn('issue',T('Issue passport','Паспорт олгох'),'primary','file'):''):btn('advance',next,'primary','right'))+'</div>'+trace;return;
   }
   const url=certificateLink(base,p.id);
@@ -176,12 +178,15 @@ async function render(view,ctx,state,refresh){
  }
  function issue(r){
   if(!tech||!ready(r))return;
+  const signed=r.history.filter(event=>event.qc==='cleared').at(-1);
   const d=modal(T('Issue restoration passport','Шүдэлбэрийн паспорт олгох'),
    '<div class="rp-note">'+icon('lock')+'<div>'+E(name(r.patient))+' · '+E(order(r))+'<small>'+T('Private lab record','Лабораторийн дотоод бүртгэл')+'</small></div></div>'+
-   input(T('Material lot number · private','Материалын цуврал · дотоод'),'lot','maxlength="100"')+
+   input(T('Material lot number · private','Материалын цуврал · дотоод'),'lot',signed?'readonly value="'+E(signed.lot)+'"':'maxlength="100"')+
    '<div class="rp-public"><b>'+T('Visible to anyone with the link','Холбоостой хүн бүрд харагдана')+'</b><small>'+
    T('Do not enter patient names, case details or clinical notes. The issued certificate is locked.','Нэр, захиалгын мэдээлэл, эмчилгээний тэмдэглэл бүү оруул. Олгосон гэрчилгээг засах боломжгүй.')+'</small></div>'+
-   '<div class="pair">'+choose(T('Restoration','Шүдэлбэр'),'kind',kindOptions(r.work))+
+   '<div class="pair">'+(kinds.includes(r.work)?
+     '<label>'+T('Restoration','Шүдэлбэр')+'<input readonly value="'+E(kind(r.work))+'"><input type="hidden" name="kind" value="'+E(r.work)+'"></label>':
+     choose(T('Restoration','Шүдэлбэр'),'kind',kindOptions(r.work)))+
    input(T('Production date','Үйлдвэрлэсэн өдөр'),'produced','type="date" min="'+E(r.created)+'" max="'+today+'" value="'+today+'"')+'</div>'+
    '<div class="pair">'+input(T('Material brand','Материалын брэнд'),'brand','maxlength="100"')+
    input(T('Warranty email or phone','Баталгааны и-мэйл эсвэл утас'),'contact','maxlength="150"')+'</div>'+
@@ -199,14 +204,15 @@ async function render(view,ctx,state,refresh){
    choose(T('Patient','Үйлчлүүлэгч'),'patient',ctx.clinic.patients.map(p=>opts(p.id,p.name+' · '+M.chart(p.id),state.patientId)).join(''))+
    choose(T('Dentist','Эмч'),'dentist',ctx.clinic.doctors.filter(d=>role!=='doctor'||ctx.doctorId===d.id).map(d=>opts(d.id,d.name,ctx.doctorId)).join(''))+
    '<div class="pair">'+choose(T('Restoration','Шүдэлбэр'),'work',kindOptions())+input(T('FDI teeth','Шүдний дугаар'),'teeth','placeholder="11, 12" maxlength="126"')+'</div>'+
-   input(T('Laboratory','Лаборатори'),'lab','maxlength="100" value="Oyudent"')+
+   '<div class="pair">'+input(T('Laboratory','Лаборатори'),'lab','maxlength="100" value="Oyudent"')+
+   '<label>'+T('Shade (optional)','Өнгө (заавал биш)')+'<input name="shade" maxlength="40" placeholder="A2"></label></div>'+
    input(T('Due date','Дуусах өдөр'),'due','type="date" min="'+today+'"')+
    '<label>'+T('Private instructions (optional)','Дотоод заавар (заавал биш)')+'<textarea name="instructions" maxlength="1000"></textarea></label>',
    T('Create order','Захиалга үүсгэх'),async f=>{
     const teeth=parseTeeth(f.teeth);
     if(!teeth||!f.lab.trim())throw Error(T('Enter a lab and valid permanent FDI numbers, separated by commas.','Лаборатори болон байнгын шүдний дугаарыг таслалаар оруулна уу.'));
-    const id=M.next(ctx.rows('lab')),stage='Prescribed';
-    const row={...f,id,patient:+f.patient,teeth,tooth:teeth[0],shade:'',stage,created:today,
+    const id=Math.max(M.next(ctx.rows('lab')),ctx.clinic.nextLabId||1),stage='Prescribed';
+    const row={...f,id,patient:+f.patient,teeth,tooth:teeth[0],shade:(f.shade||'').trim(),stage,created:today,
      history:[{actor:ctx.actor,stage,at:new Date().toISOString()}]};
     reset(id);
     if(+f.patient!==state.patientId)delete state.patientId;
@@ -251,15 +257,7 @@ async function render(view,ctx,state,refresh){
    const {r,p}=selected;
    if(action==='chart'&&clinical)return ctx.openPatient(r.patient);
    if(action==='issue'&&!p)return issue(r);
-   if(action==='advance'&&!p){
-    const stage=({Prescribed:'In production','In production':'Received'})[r.stage];
-    if(!stage)return;
-    const label=stage==='Received'?T('Confirm receipt','Хүлээн авсныг батлах'):T('Start production','Үйлдвэрлэж эхлэх');
-    return modal(label,'<p>'+E(name(r.patient))+' · '+E(order(r))+' · '+E(r.lab)+'</p>',label,async()=>{
-     reset(r.id);
-     await ctx.commit('lab',[{...r,stage,history:[...r.history,{actor:ctx.actor,at:new Date().toISOString(),stage}]}]);
-    });
-   }
+   if(action==='advance'&&!p&&!ready(r))return ctx.openLabCase(r.id);
    if(!p)return;
    const url=certificateLink(base,p.id);
    if(action==='print')return window.print();
@@ -285,6 +283,7 @@ async function render(view,ctx,state,refresh){
   }catch(e){if(current())ctx.error(e)}
  });
  draw();
+ if(state.newOrder&&clinical){delete state.newOrder;newOrder()}
 }
 // Route both Ctrl+P and the print button through the same public projection.
 root.addEventListener?.('beforeprint',()=>{

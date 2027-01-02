@@ -41,6 +41,7 @@ function snapshot(data,month){
   const previousEnd=cutoff===end?last:prior+'-'+(cutoff.slice(-2)<last.slice(-2)?cutoff.slice(-2):last.slice(-2));
   const empty=()=>({invoiced:0,received:0,spent:0,net:0});
   const now=empty(),previous=empty(),ar=[0,0,0,0,0],ap=[0,0,0,0,0];
+  const due={collections:0,bills:0};
   const ledger=[],mix=Object.fromEntries(methods.map(m=>[m,0])),paid=new Map();
   const period=d=>d.startsWith(month)&&d<=cutoff?now:d.startsWith(prior)&&d<=previousEnd?previous:null;
   function record(date,kind,id,amount,tender){
@@ -70,7 +71,9 @@ function snapshot(data,month){
     for(const part of schedule){
       const applied=Math.min(part.amount,credit);
       credit-=applied;
-      addAging(ar,part.amount-applied,localDay(part.due),cutoff);
+      const dueOn=localDay(part.due);
+      if(dueOn&&dueOn<=cutoff)due.collections+=part.amount-applied;
+      addAging(ar,part.amount-applied,dueOn,cutoff);
     }
   }
   for(const expense of data.expenses||[]){
@@ -83,12 +86,35 @@ function snapshot(data,month){
       balance-=item.amount;
       record(date,'spent',expense.id,item.amount,item.method);
     }
-    if(balance>0)addAging(ap,balance,localDay(expense.due),cutoff);
+    if(balance>0){
+      const dueOn=localDay(expense.due);
+      if(dueOn&&dueOn<=cutoff)due.bills+=balance;
+      addAging(ap,balance,dueOn,cutoff);
+    }
   }
   now.net=now.received-now.spent;
   previous.net=previous.received-previous.spent;
   ledger.sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
-  return {month,cutoff,previousEnd,maximum,now,previous,ar,ap,ledger,mix};
+  return {month,cutoff,previousEnd,maximum,now,previous,ar,ap,ledger,mix,due};
+}
+function closeStatus(count){
+  if(!count)return 'open';
+  if(count.changed)return 'changed';
+  return Object.values(count.difference).some(Boolean)?'variance':'matched';
+}
+// Retain missing counts as unknown. Negative net card or bank flows are
+// legitimate when expense payments exceeded collections for that tender.
+function reconcile(movements,opening,actual){
+  const number=(v,min)=>v!==''&&v!=null&&Number.isSafeInteger(+v)&&+v>=min&&+v<=999999999999?+v:null;
+  const start=number(opening,0);
+  return methods.map(method=>{
+    const cash=method==='Cash',row=movements[method]||{};
+    const received=row.received||0,spent=row.spent||0;
+    const counted=number(actual[method],cash?0:-999999999999);
+    const expected=cash&&start===null?null:received-spent+(cash?start:0);
+    const gap=counted===null||expected===null?null:counted-expected;
+    return {method,received,spent,expected,counted,gap};
+  });
 }
 function methodName(t,m){
   return t(m,{'Cash':'Бэлэн','Card':'Карт','Bank transfer':'Шилжүүлэг','Other':'Бусад'}[m]);
@@ -98,13 +124,24 @@ function fields(t,r){
   const credit=r.kind==='received';
   return [r.date,(credit?t('Payment','Төлбөр'):t('Expense','Зардал'))+' #'+safeId(r.id),methodName(t,paymentMethod(r.method)),credit?r.amount:'',credit?'':r.amount];
 }
-function csv(ledger,t=en=>en){
+function csvRows(rows){
   const cell=v=>{
     let s=String(v);
-    if(/^\s*[=+\-@]/.test(s))s="'"+s;
+    if(typeof v!=='number'&&/^\s*[=+\-@]/.test(s))s="'"+s;
     return '"'+s.replace(/"/g,'""')+'"';
   };
-  return '\ufeff'+[heading(t),...ledger.map(r=>fields(t,r))].map(row=>row.map(cell).join(',')).join('\r\n')+'\r\n';
+  return '\ufeff'+rows.map(row=>row.map(cell).join(',')).join('\r\n')+'\r\n';
+}
+function csv(ledger,t=en=>en){
+  return csvRows([heading(t),...ledger.map(r=>fields(t,r))]);
+}
+function closeCsv(count,t=en=>en){
+  const title=[t('Day','Огноо'),t('Count ID','Тулгалтын дугаар'),t('Status','Төлөв'),t('Method','Хэлбэр'),
+    t('Opening cash','Эхний бэлэн мөнгө'),t('In','Орлого'),t('Out','Зарлага'),
+    t('Expected','Тооцоолсон'),t('Actual','Бодит'),t('Difference (MNT)','Зөрүү (₮)')];
+  const rows=reconcile(count.movements,count.opening,count.actual);
+  return csvRows([title,...rows.map(r=>[count.date,safeId(count.id),closeStatus(count),methodName(t,r.method),
+    r.method==='Cash'?count.opening:'',r.received,r.spent,r.expected,r.counted,r.gap])]);
 }
 function el(tag,cls,text){
   const node=document.createElement(tag);
@@ -219,11 +256,27 @@ function render(root,ctx){
       paint(0);
       if(ledger.length>15){pager.append(prev,count,more);book.append(pager)}
     }else book.append(el('p','fr-blank',t('No cash movements in this period.','Энэ хугацаанд мөнгөн гүйлгээ алга.')));
-    body.replaceChildren(caption,cards,balances,charts,book);
+    const actions=[];
+    if(ctx.onTask&&report.month===maximum){
+      const strip=el('div','fr-tasks');
+      const task=(key,label,value,warn)=>{
+        const b=button('',()=>ctx.onTask(key));
+        b.className='fr-task'+(warn?' fr-attention':'');
+        b.append(el('span','',label),el('b','',value+'  ›'));
+        strip.append(b);
+      };
+      const status=closeStatus(ctx.counts?.find(r=>r.date===cutoff));
+      const labels={open:t('Count now','Тулгах'),matched:t('Matched','Таарсан'),variance:t('Difference','Зөрүүтэй'),changed:t('Recheck','Дахин тулгах')};
+      task('collections',t('Installments due','Төлөх авлага'),money(report.due.collections),!!report.due.collections);
+      task('expenses',t('Bills due','Төлөх өглөг'),money(report.due.bills),!!report.due.bills);
+      if(ctx.movements)task('reconcile',t('Day close','Өдрийн хаалт')+' · '+cutoff,labels[status],['changed','variance'].includes(status));
+      actions.push(strip);
+    }
+    body.replaceChildren(caption,cards,...actions,balances,charts,book);
   }
   display(ctx.month);
 }
-const api=Object.freeze({render,snapshot,csv});
+const api=Object.freeze({render,snapshot,csv,reconcile,closeStatus,closeCsv});
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 else global.HospitalFinanceReports=api;
 })(globalThis);

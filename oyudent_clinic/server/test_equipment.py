@@ -51,8 +51,13 @@ class EquipmentTests(HospitalFixture):
         self.assertFalse(equipment.directory_for(self.path, 1).exists())
         lab = self.user('lab')
         doctor, _ = self.joined_doctor()
+        linked = self.state(doctor)
+        self.assertFalse(linked['equipmentAvailable'])
+        self.assertFalse(linked['careAvailable'])
+        self.assertFalse(linked['supplyAvailable'])
+        self.assertFalse(linked['overviewAvailable'])
+        self.assertTrue(self.state(lab)['equipmentAvailable'])
         for token in (doctor, lab):
-            self.assertTrue(self.state(token)['equipmentAvailable'])
             for op in ('configure', 'pair', 'revoke', 'telegramPair', 'telegramRevoke'):
                 with self.denied(403):
                     self.act(token, op)
@@ -65,7 +70,8 @@ class EquipmentTests(HospitalFixture):
         self.assertFalse(data['admin'])
         self.assertEqual(data['devices'][1]['status'], 'running')
         self.assertEqual(self.act(lab, 'fault', device='printer')['events'][0]['device'], 'printer')
-        self.assertFalse(self.read(doctor)['operate'])
+        with self.denied(403):
+            self.read(doctor)
         self.assertFalse(self.listener.called)
         # Equipment writes neither conflict with a pending clinic edit nor enter the generic save.
         after = self.state()
@@ -78,7 +84,7 @@ class EquipmentTests(HospitalFixture):
         with self.denied(405):
             self.request('DELETE', 'equipment', self.owner)
 
-    def test_private_data_projection_existing_history_and_read_only(self):
+    def test_private_data_projection_existing_history_and_clinical_denial(self):
         lab = self.user('lab')
         doctor, _ = self.joined_doctor()
         path = self.path.parent / 'private-path.json'
@@ -98,13 +104,14 @@ class EquipmentTests(HospitalFixture):
         worker = equipment.worker_for(self.path.resolve(), 1)
         with worker.machine.lock, worker.machine.db:
             worker.machine.db.execute("UPDATE events SET message='unsafe legacy detail'")
-        for token in (doctor, lab):
-            data = self.read(token)
-            self.assertEqual(data['events'][0]['device'], 'mill')
-            self.assertEqual(data['totals']['complete'], 1)
-            for forbidden in ('"path"', '"telegram"', '"phone"', 'private-', '192.168.',
-                              'Private exporter diagnostic', 'unsafe legacy detail'):
-                self.assertNotIn(forbidden, json.dumps(data))
+        with self.denied(403):
+            self.read(doctor)
+        data = self.read(lab)
+        self.assertEqual(data['events'][0]['device'], 'mill')
+        self.assertEqual(data['totals']['complete'], 1)
+        for forbidden in ('"path"', '"telegram"', '"phone"', 'private-', '192.168.',
+                          'Private exporter diagnostic', 'unsafe legacy detail'):
+            self.assertNotIn(forbidden, json.dumps(data))
         self.act(self.owner, 'telegramRevoke')
         self.alerts.revoke.assert_called_once()
         self.assertNotIn('private-', json.dumps(self.state()['events']))

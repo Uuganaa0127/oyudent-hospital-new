@@ -100,8 +100,18 @@ test('Lab can add, edit, record and archive plans with the mode and version orig
  h.unmount();
 });
 
-test('Doctors may report only. Management actions also require server permission.',async()=>{
- const h=harness('doctor');
+test('Only admin and lab mount Equipment Care or start requests and timers',async()=>{
+ for(const role of ['doctor','reception','stock','billing','patient','unknown']){
+  const h=harness(role,'mill');
+  await h.mount();
+  assert.equal(h.html,'');
+  assert.deepEqual(h.calls,[]);
+  assert.deepEqual(h.counts(),[0,0]);
+ }
+});
+test('Lab can report issues. Management actions also require server permission.',async()=>{
+ const h=harness('lab');
+ h.state.manage=false;
  await h.mount();
  for(const action of ['edit','plan','service','resolve','archive']){
   assert.ok(!h.html.includes('data-ec="'+action+'"'));
@@ -112,9 +122,6 @@ test('Doctors may report only. Management actions also require server permission
  await h.submit({title:' Belt ',priority:'urgent',note:'Whistling'});
  assert.deepEqual(h.calls.at(-1),{action:'report',device:'printer',mode:'file',version:5,title:'Belt',priority:'urgent',note:'Whistling'});
  h.unmount();
- const r=harness('reception');
- await r.mount();
- assert.equal(r.calls.length,0);
  const a=harness('admin');
  a.state.manage=false;
  await a.mount();

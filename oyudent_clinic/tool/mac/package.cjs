@@ -7,9 +7,18 @@ const M=require("./macho.cjs");
 const {check,be,plist}=M;
 const clinic=path.resolve(__dirname,"../.."),resources=M.base+"Resources/";
 const scripts=["chairs.py","desktop.py","desktop_app.py","doctor_requests.py","hospital.py","passports.py","certificate.py",
-  "phone.html","phone.py","preview.py","stations.py","workforce.py","coordination.py"];
+  "phone.html","phone.py","preview.py","stations.py","workforce.py","coordination.py",
+  "care.py","ebarimt.py","equipment.py","finance.py","floorplans.py","hr.py","service_alerts.py","supply.py","shift_handover.py"];
+const monitor=path.resolve(clinic,"../equipment-monitor");
+const extras=new Map([
+  ["tour.py",path.join(__dirname,"dentist_sample.py")],
+  ["passport_demo.py",path.join(clinic,"tool/passport_demo.py")],
+  ...["monitor.py","telegram_alerts.py"].map(s=>[s,path.join(monitor,s)]),
+  ...["phone.html","phone.js","monitor.css","brand.svg","Inter-400.ttf","Inter-500.ttf","Inter-600.ttf","Inter-700.ttf","Inter-OFL.txt"]
+    .map(s=>["equipment-assets/"+s,path.join(monitor,s)])
+]);
 const guides=["HOSPITAL-1.md","RIM-ALIGNMENT.md","PRECISION.md","OPERATIONS.md","MAC-INTEGRATED.md","WORKFORCE.md","COORDINATION.md","EXCHANGE.md","TAILAN.md",
-  "AUTO-SPLINT.md","SMILE.md","HANDCUE.md","PROJECT-CHATS.md"];
+  "AUTO-SPLINT.md","SMILE.md","HANDCUE.md","PROJECT-CHATS.md","QUICKSTART.md"];
 const types={js:"text/javascript",mjs:"text/javascript",css:"text/css",html:"text/html; charset=utf-8",
   wasm:"application/wasm",json:"application/json",map:"application/json",png:"image/png",
   svg:"image/svg+xml",ttf:"font/ttf",otf:"font/otf",woff2:"font/woff2",woff:"font/woff",
@@ -69,6 +78,27 @@ function collect(web=path.join(clinic,"build/web")){
     }
   }
   walk(web);
+  // Flutter's web cache may predate role changes and the current clinical editors.
+  // Replace only allowlisted resources, regardless of the age of the cached shell.
+  const overlay=(rel,bytes)=>{
+    const key="web/"+rel;
+    if(files.has(resources+key))files.set(resources+key,bytes);
+    else add(key,bytes);
+    const route=routes["/"+rel]={path:key,mime:mime(rel)};
+    if(rel==="index.html")routes["/"]=route;
+    if(rel.endsWith("/index.html"))routes["/"+rel.slice(0,-10)]=route;
+  };
+  const entry=fs.readFileSync(path.join(clinic,"web/index.html"),"utf8");
+  check(entry.includes("$FLUTTER_BASE_HREF")&&entry.includes("hub/start.js"),"Unexpected Hospital startup");
+  overlay("index.html",Buffer.from(entry.replace("$FLUTTER_BASE_HREF","/")));
+  for(const rel of require("./desktop_release.cjs").files){
+    const file=path.join(clinic,"web",rel);
+    check(fs.lstatSync(file).isFile(),"Expected a regular source file "+rel);
+    overlay(rel,fs.readFileSync(file));
+  }
+  for(const name of ["splint.html","ortho.html"]){
+    overlay("assets/assets/studios/"+name,fs.readFileSync(path.join(clinic,"assets/studios",name)));
+  }
   for(const name of ["index.html","main.dart.js","flutter_bootstrap.js","canvaskit/canvaskit.wasm",
     "jaw/index.html","assets/assets/studios/ortho.html","assets/assets/studios/splint.html",
     "assets/lib/smile/smile_camera.html","assets/project-chats/01-Hospital-home.md"]){
@@ -77,6 +107,7 @@ function collect(web=path.join(clinic,"build/web")){
   check(files.get(resources+"web/flutter_bootstrap.js").includes('"useLocalCanvasKit":true'),
     "Build Flutter with --no-web-resources-cdn");
   for(const name of scripts)add("server/"+name,fs.readFileSync(path.join(clinic,"server",name)));
+  for(const [name,source] of extras)add("server/"+name,fs.readFileSync(source));
   for(const name of guides){
     const doc=path.join(clinic,name);
     if(fs.existsSync(doc))add("docs/"+name,fs.readFileSync(doc));
@@ -115,4 +146,4 @@ if(require.main===module){
   const {values}=parseArgs({options:{web:{type:"string"},out:{type:"string"},verify:{type:"boolean"}}});
   console.log(build(values));
 }
-module.exports={build,collect,verify,mime,metadata,scripts,resources};
+module.exports={build,collect,verify,mime,metadata,scripts,resources,extras};

@@ -4,6 +4,7 @@ The clinic retains master employee records, leave and doctor clock data.
 Pay runs snapshot their inputs. A payment confirmation never moves funds.
 """
 from datetime import date, datetime, timedelta, timezone
+from collections import defaultdict
 import calendar
 import json
 import re
@@ -26,6 +27,12 @@ ACTIONS = {
     'approve': {'id','reference'}, 'cancel': {'id','reference'}, 'paid': {'id','reference'}
 }
 NEXT = {'approve':'approved', 'cancel':'cancelled', 'paid':'paid'}
+BLOCKERS = {
+    'contract': 'Employee, contract or pay rate changed. Cancel and prepare a new draft.',
+    'open': 'Close open shifts and review attendance before proceeding.',
+    'overlap': 'Resolve overlapping doctor and employee attendance before proceeding.',
+    'changed': 'Attendance or approved leave changed. Cancel and prepare a new draft.',
+}
 
 
 def _text(value, limit=240, needed=False):
@@ -174,24 +181,55 @@ def _draft(body, person, shifts, runs, version, data, today):
                 overtimePay=overtime_pay,gross=gross,net=net,basis=basis)
 
 
+def _blocker(row, people, shifts, data, today):
+    """Check both transitions against the same live inputs as the original draft."""
+    person = people.get(row['employee'])
+    if (not person or any(person[k] != row[k] for k in ('name','payType','rate')) or
+            any(person[k] != row['basis'][k] for k in ('start','end','doctorId')) or
+            row['month'] > today.isoformat()[:7]):
+        return 'contract'
+    start, end = _month(row['month'], person, today)
+    basis = _basis(data, person, shifts, start, end)
+    periods = basis['intervals']
+    if any(not item['outAt'] for item in periods):
+        return 'open'
+    if any(left['outAt'][:16] > right['inAt'][:16] for left,right in zip(periods, periods[1:])):
+        return 'overlap'
+    if row['basis'] != basis:
+        return 'changed'
+    return None
+
+
+def _booking_conflicts(data, people):
+    """Surface clinic-local times, without patient identities or treatment details."""
+    requests = defaultdict(list)
+    for item in data.get('leaveRequests', []):
+        doctor = people[item['employee']]['doctorId']
+        if doctor and item['status'] != 'rejected':
+            requests[doctor].append(item)
+    conflicts = defaultdict(list)
+    for v in data.get('visits', []):
+        if (v['dentist'] not in requests or v['stage'] not in ('booked', 'arrived')
+                or v.get('missed')):
+            continue
+        when = h.visit_time(v['start']).astimezone().replace(tzinfo=None)
+        last = when + timedelta(minutes=v['minutes']) - timedelta(microseconds=1)
+        for item in requests[v['dentist']]:
+            if item['start'] <= last.date().isoformat() and when.date().isoformat() <= item['end']:
+                conflicts[item['id']].append(when.isoformat(timespec='minutes'))
+    return {key: sorted(times) for key, times in conflicts.items()}
+
+
 def _decision(body, people, shifts, runs, data, today):
     action = body['action']
     row = runs.get(h.number(body.get('id')))
     h.check(row, 'Unknown pay run.', 404)
     expected = {'approve': ('draft',), 'paid': ('approved',), 'cancel': ('draft','approved')}
     h.check(row['status'] in expected[action], 'Review the current payroll status.', 409)
-    if action == 'approve':
-        person = people[row['employee']]
-        h.check(all(person[k] == row[k] for k in ('name','payType','rate')),
-                'Employee or pay rate changed. Cancel and prepare a new draft.', 409)
-        start, end = _month(row['month'], person, today)
-        basis = _basis(data, person, shifts, start, end)
-        h.check(all(item['outAt'] for item in basis['intervals']),
-                'Close open shifts and review attendance before approval.', 409)
-        periods = basis['intervals']
-        h.check(all(left['outAt'][:16] <= right['inAt'][:16] for left,right in zip(periods, periods[1:])),
-                'Resolve overlap between doctor and employee attendance before approval.', 409)
-        h.check(row['basis'] == basis, 'Attendance, leave or contract changed. Prepare a new draft.', 409)
+    if action in ('approve', 'paid'):
+        issue = _blocker(row, people, shifts, data, today)
+        if issue:
+            raise h.Problem(BLOCKERS[issue], 409)
     reference = _text(body.get('reference',''), needed=action=='paid')
     return dict(id=row['id'],reference=reference)
 
@@ -203,6 +241,7 @@ def staff(db, method, body, who, branch):
     now = datetime.now()
     today = now.date()
     version, profiles, shifts, runs = _read(db, branch)
+    people = h.keyed(data.get('employees', []))
     if method == 'POST':
         h.check(isinstance(body, dict))
         action = h.text(body.get('action'))
@@ -210,7 +249,6 @@ def staff(db, method, body, who, branch):
                 'Unknown HR fields.')
         h.check(h.number(body.get('revision')) == revision and h.number(body.get('version'), 0) == version,
                 'HR or clinic records have changed. Refresh before saving.', 409)
-        people = h.keyed(data.get('employees', []))
         if action in NEXT:
             event = _decision(body, people, shifts, runs, data, today)
         else:
@@ -229,7 +267,14 @@ def staff(db, method, body, who, branch):
         # Keep names, contact information and compensation out of the general activity log.
         h.audit(db, who['user'], branch, f'HR · {action} #{event.get("id", event.get("employee"))}')
         version, profiles, shifts, runs = _read(db, branch)
+    blocked = {}
+    for run in runs.values():
+        if run['status'] in ('draft', 'approved'):
+            issue = _blocker(run, people, shifts, data, today)
+            if issue:
+                blocked[run['id']] = issue
     return dict(revision=revision, version=version, today=today.isoformat(),
+                payrollBlocks=blocked, bookingConflicts=_booking_conflicts(data, people),
                 employees=data.get('employees', []), leaveRequests=data.get('leaveRequests', []),
                 attendance=data.get('attendance', []), staffing=data.get('staffing', []),
                 profiles=list(profiles.values()),

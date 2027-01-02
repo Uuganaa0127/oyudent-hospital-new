@@ -75,6 +75,7 @@ def _guard_public(fields, patient, order):
     instructions = order.get('instructions', '').strip()
     if len(instructions) >= 15:
         private.append(instructions)
+    private.extend(e.get('note') for e in order.get('history',[]) if 'qc' in e)
     for value in (*private, order.get('filename'), order.get('blob')):
         if value and len(value.strip()) >= 3:
             h.check(' '.join(value.casefold().split()) not in folded, message)
@@ -93,11 +94,16 @@ def _issue(db, branch, username, body, now):
     h.check(not db.execute('SELECT 1 FROM passports WHERE branch=? AND labId=?',
                            (branch, lab_id)).fetchone(), 'This order already has a passport.', 409)
     h.check(body['kind'] in KINDS, 'Choose a restoration type.')
+    if order['work'] in KINDS:
+        h.check(order['work']==body['kind'],'The restoration must match the prescription.')
     produced = h.date(body['produced'], day=True).date()
     h.check(h.date(order['created'], day=True).date() <= produced <= datetime.now().date(),
             'Production must fall between prescription and today.')
     values = {k: _description(body[k], limit, k in ('terms', 'care'))
               for k, limit in LIMITS.items()}
+    qc=next((e for e in reversed(order['history']) if e.get('qc')=='cleared'),None)
+    if qc:
+        h.check(values['lot']==qc['lot'],'The material lot must match the signed lab review.',409)
     contact = values['contact']
     h.check(EMAIL.fullmatch(contact) or
             (PHONE.fullmatch(contact) and 6 <= len(re.sub(r'\D', '', contact)) <= 15),

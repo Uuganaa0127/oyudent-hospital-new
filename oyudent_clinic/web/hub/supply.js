@@ -30,6 +30,7 @@ function plan({orders,stock,usage,today,lowReferences={}},horizon){
 }
 
 const icons={
+ back:'M20 12H4m7-7-7 7 7 7',
  box:'M12 2 2 7l10 5 10-5z M2 7v10l10 5 10-5V7M12 12v10M7 4.5l10 5',
  add:'M12 5v14M5 12h14',
  stock:'M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z',
@@ -55,7 +56,7 @@ function mount(ctx,view){
  const admin=role==='admin',manage=admin||role==='stock';
  const pane=document.createElement('section');
  pane.className='sp-desk';view.replaceChildren(pane);
- if(!manage&&!(role==='doctor'&&ctx.doctorId)){
+ if(!manage&&role!=='reception'){
   pane.textContent=T('Supply access is unavailable.','Хангамжийн хэсэгт нэвтрэх эрхгүй.');return;
  }
  const $=id=>pane.querySelector('#sp-'+id);
@@ -87,7 +88,8 @@ function mount(ctx,view){
   const plural=/^box$/i.test(unit)?'es':/^(disc|pack|bottle|kit|piece|unit|tube|roll|bag|set|cartridge)$/i.test(unit)?'s':'';
   return num(n)+' '+E(unit+plural);
  };
- const stockButton=ctx.openStock?btn('stock',label.stock,'stock'):'';
+ const deskButton=ctx.returnToDesk?btn('desk',T('Back to Front desk','Хүлээн авах руу буцах'),'back','quiet'):'';
+ const stockButton=role!=='reception'&&ctx.openStock?btn('stock',label.stock,'stock'):'';
  dispose=()=>{
   mounted=false;pane.onclick=pane.oninput=pane.onchange=null;
   dialog?.close();pane.remove();
@@ -111,7 +113,7 @@ function mount(ctx,view){
   pane.innerHTML='<div class="hrow heading"><div><h1>'+T('Smart Supply','Ухаалаг хангамж')+'</h1><p>'+
    (manage?T('Plan purchases and record deliveries. Orders stay in this clinic.','Худалдан авалт төлөвлөж, орлого бүртгэнэ. Захиалга зөвхөн эмнэлэгт хадгалагдана.'):
     T('Request materials and follow your clinic’s orders.','Материалын хүсэлт гаргаж, эмнэлгийн захиалгыг хянана.'))+'</p></div>'+
-   '<div class="actions">'+stockButton+btn('request',label.request,'add','primary')+'</div></div>'+
+   '<div class="actions">'+deskButton+stockButton+btn('request',label.request,'add','primary')+'</div></div>'+
    '<div class="sp-nav">'+Object.keys(count).map((k,i)=>
     '<button type="button" data-sp="tab" data-id="'+k+'" aria-pressed="'+(k===tab)+'"><span class="tile tone'+[0,2,1,3][i]+'">'+icon(k)+
     '</span><span>'+label[k]+'<small>'+hints[k]+'</small></span><strong>'+num(count[k])+'</strong></button>').join('')+'</div>'+
@@ -175,7 +177,7 @@ function mount(ctx,view){
    watch:T('No expired lots or lots expiring within 30 days.','Хугацаа дууссан эсвэл 30 хоногийн дотор дуусах цуврал байхгүй.')};
   $('results').innerHTML=matched.length?matched.map(tab==='plan'?forecastRow:tab==='watch'?watchRow:orderRow).join(''):
    '<div class="sp-empty">'+icon(needle||filter?'search':tab)+'<p>'+(needle||filter?T('No matches.','Илэрц алга.'):empty[tab])+'</p>'+
-   (needle||filter?btn('clear',T('Clear filters','Шүүлт цэвэрлэх'),'','mini'):tab==='plan'?stockButton:'')+'</div>';
+   (needle||filter?btn('clear',T('Clear filters','Шүүлт цэвэрлэх'),'','mini'):'')+'</div>';
  }
  function summary(o){
   return '<div class="sp-summary">'+material(o,'#'+o.id+' · '+amount(o.quantity,o)+' · '+label[o.status])+
@@ -280,16 +282,17 @@ function mount(ctx,view){
    const message=e.status===409?T('Orders changed. Refresh before continuing.','Захиалга өөрчлөгдлөө. Шинэчилнэ үү.'):
     body?T('Save uncertain. Refresh and check the order before trying again.','Хадгалсан эсэх тодорхойгүй. Шинэчилж захиалгыг шалгана уу.'):
     T('Unable to load supply data.','Хангамжийн мэдээлэл ачаалж чадсангүй.');
-   pane.innerHTML='<div class="panel sp-empty" role="alert"><p>'+message+'</p>'+btn('reload',label.reload,'reload')+'</div>';
+   pane.innerHTML='<div class="panel sp-empty" role="alert"><p>'+message+'</p>'+deskButton+btn('reload',label.reload,'reload')+'</div>';
   }finally{busy=false;pane.setAttribute('aria-busy','false')}
  }
  pane.onclick=e=>{
   const b=e.target.closest('[data-sp]');
   if(!b||!alive()||busy||dialog?.open)return;
   const a=b.dataset.sp,id=b.dataset.id;
+  if(a==='desk')return ctx.returnToDesk?.();
   if(a==='reload')return request();
   if(!data)return;
-  if(a==='stock'&&ctx.openStock)return ctx.openStock();
+  if(a==='stock'&&stockButton)return ctx.openStock();
   if(a==='tab'||a==='clear'){reset(a==='tab'?id:tab);show();pane.querySelector('[aria-pressed=true]')?.focus();return}
   if(a==='request')return edit(a);
   if(a==='suggest'){

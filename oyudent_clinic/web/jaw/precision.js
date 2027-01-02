@@ -3,7 +3,7 @@
  const $=id=>document.getElementById(id), P=window.Precision;
  let mn=location.hash.endsWith('mn'),splint=location.hash.startsWith('#splint');
  const labels={
- title:['Arch measurements','Нумын хэмжилт'],help:['How to use','Заавар'],exit:['Close','Хаах'],
+ title:splint?['Splint clearance','Чигийн зай']:['Arch measurements','Нумын хэмжилт'],help:['How to use','Заавар'],exit:['Close','Хаах'],
  surface:['3D calipers','3D хэмжүүр'],map:['Axial gaps','Тэнхлэгийн зай'],demo:['Practice','Дасгал'],
  openA:['Open STL','STL нээх'],openB:['+ Opposing STL','+ Эсрэг STL'],image:['Arch measurement canvas','Нумын зураг'],
  minus:['Zoom out','Жижигрүүлэх'],plus:['Zoom in','Томруулах'],
@@ -69,7 +69,7 @@
   document.documentElement.lang=mn?'mn':'en';
   for(const node of document.querySelectorAll('[data-t]'))node.textContent=t(node.dataset.t);
   for(const node of document.querySelectorAll('[data-a]')){node.title=t(node.dataset.a);node.setAttribute('aria-label',node.title)}
-  $('language').textContent=mn?'EN':'MN';$('where').textContent=splint?'Oyudent   /   Auto Splint':'Oyudent   /   Ortho';
+  $('language').textContent=mn?'EN':'MN';$('where').textContent=mn?'Oyudent   /   Хоршилтын хавтгай':'Oyudent   /   Rim alignment';
  }
  function ask(title,text,yes=true){
   const d=$('info');

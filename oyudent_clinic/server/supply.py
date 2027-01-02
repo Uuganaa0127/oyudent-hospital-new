@@ -1,5 +1,5 @@
 """Branch-local Smart Supply. Orders are internal records, never supplier messages."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 
 if __package__:
@@ -97,7 +97,7 @@ def _receive(db, branch, who, order, body, event, today):
 def _post(db, body, who, branch, today, version, orders):
     action = h.text(body.get('action'))
     h.check(action in ACTION_FIELDS, 'Unknown supply action.')
-    h.check(who['role'] != 'doctor' or action == 'request', 'Doctors can only request supplies.', 403)
+    h.check(who['role'] in ('admin', 'stock') or action == 'request', 'This account can only request supplies.', 403)
     h.check(who['role'] == 'admin' or action != 'approve', 'An administrator must approve the request.', 403)
     h.check(set(body) <= ACTION_FIELDS[action] | {'action', 'version'}, 'Unexpected supply fields.')
     h.check(h.number(body.get('version'), 0) == version, 'Supply orders changed. Refresh and review.', 409)
@@ -139,6 +139,25 @@ def _post(db, body, who, branch, today, version, orders):
     h.audit(db, who['user'], branch, f"Smart Supply #{order['id']} · {action}")
 
 
+def _reception_inventory(db, branch, today):
+    """Only lot details and anonymous daily consumption for the 28-day forecast."""
+    row = db.execute("SELECT json_extract(data, '$.stock', '$.usage') FROM branches WHERE id=?",
+                     (branch,)).fetchone()
+    lots, movements = json.loads(row[0])
+    fields = ('id', 'material', 'unit', 'quantity', 'minimum', 'lot', 'expiry', 'received')
+    stock = [{key: lot[key] for key in fields} for lot in (lots or [])]
+    start = (datetime.fromisoformat(today) - timedelta(days=28)).date().isoformat()
+    totals = {}
+    for row in movements or []:
+        if (row['kind'] in ('Use', 'Treatment') and row['delta'] < 0
+                and start <= row['on'] < today):
+            key = row['stock'], row['on']
+            totals[key] = totals.get(key, 0) + row['delta']
+    usage = [dict(stock=lot, on=day, delta=delta, kind='Use')
+             for (lot, day), delta in totals.items()]
+    return dict(stock=stock, usage=usage)
+
+
 def staff(db, method, body, who, branch):
     """Hospital authenticates the branch and holds BEGIN IMMEDIATE for the entire POST.
 
@@ -146,8 +165,7 @@ def staff(db, method, body, who, branch):
     so a retried partial receipt cannot credit stock twice.
     """
     role = who['role']
-    h.check(role in ('admin', 'stock') or (role == 'doctor' and h.linked_doctor(db, who, branch)),
-            'This account cannot access Smart Supply.', 403)
+    h.check(role in h.SUPPLY_ROLES, 'This account cannot access Smart Supply.', 403)
     h.check(method in ('GET', 'POST'), 'Unknown supply request.', 405)
     today = datetime.now().date().isoformat()
     version, orders = _orders(db, branch)
@@ -155,8 +173,11 @@ def staff(db, method, body, who, branch):
         h.check(isinstance(body, dict))
         _post(db, body, who, branch, today, version, orders)
         version += 1
-    if role == 'doctor':
+    if role == 'reception':
         for order in orders:
             order.update(note='', requestedBy='', supplier='', history=[])
     revision = db.execute('SELECT rev FROM settings WHERE id=1').fetchone()[0]
-    return dict(revision=revision, version=version, today=today, orders=orders)
+    result = dict(revision=revision, version=version, today=today, orders=orders)
+    if role == 'reception':
+        result.update(_reception_inventory(db, branch, today))
+    return result

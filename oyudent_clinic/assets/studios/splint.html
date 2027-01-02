@@ -11512,6 +11512,89 @@ if(typeof module!=="undefined")module.exports=CadOrder;
 <script>
 // cad-setup.js
 "use strict";
+const HospitalCADEntry = (function hospitalCAD() {
+  const active = new URLSearchParams(location.search).get('mode') === 'cad';
+  const linked = active && location.hash === '#case';
+  const roles = new WeakMap();
+  const arch = p => roles.get(p?.raw);
+  const accepts = (p, teeth) => !arch(p) || teeth.every(n => (n < 30 ? 'upper' : 'lower') === arch(p));
+
+  // Keep both native meshes in their exported bite frame. The CAD kernel
+  // applies the same editable initial viewing axis to both meshes.
+  function project(raw, other) {
+    const q = CadProject.create(raw, 'crown', roles.get(raw) === 'upper' ? '-Z' : '+Z');
+    return other ? CadProject.opposite(q, other) : q;
+  }
+
+  async function load(files) {
+    if (!Array.isArray(files) || !files.length || files.length > 2)
+      throw Error('Attach a working scan and optionally its opposing scan.');
+    const pair = new Map();
+    for (const file of files) {
+      if (!['upper', 'lower'].includes(file?.kind) || pair.has(file.kind))
+        throw Error('Use only one scan for each arch.');
+      const {mesh} = CadImport.read(await file.arrayBuffer(), file.name);
+      pair.set(file.kind, mesh);
+      roles.set(mesh, file.kind);
+    }
+    return pair.has('upper') ? project(pair.get('upper'), pair.get('lower')) : project(pair.get('lower'));
+  }
+
+  // Show the current working jaw, even for a study cast without a tooth.
+  // Switching swaps native meshes, never merely the arch labels.
+  function setup($, p, change, first) {
+    if (!active) return;
+    $('Splints').hidden = true;
+    if (!linked) return;
+    const side = arch(p);
+    $('Study').hidden = $('More').hidden = $('SampleBridge').hidden = true;
+    $('Mine').hidden = !!side;
+    $('Load').hidden = $('Opp').hidden = first && !!side;
+    if (first) $('Open').hidden = true;
+    let swap = $('SwapArch');
+    if (!swap) {
+      swap = document.createElement('button');
+      swap.id = 'setupSwapArch';
+      $('Sources').append(swap);
+    }
+    const opposite = roles.get(p?.other);
+    swap.hidden = !side || !opposite;
+    swap.textContent = 'Work on ' + opposite + ' arch';
+    swap.onclick = () => {
+      if (side && opposite) change(project(p.other, p.raw));
+    };
+    if (side) {
+      $('SourceHeading').textContent = 'Working arch · ' + side;
+      $('Badge').textContent = 'Hospital · ' + side + ' · ' + p.axis + ' · Verify axis and scale';
+    }
+  }
+
+  async function launch(open) {
+    const initial = document.getElementById('initial');
+    document.getElementById('switchSplint').hidden = true;
+    document.title = 'Oyudent CAD · Restorations';
+    initial.textContent = linked ? 'Reading Hospital scans…' : 'Preparing the CAD workspace…';
+    try {
+      if (linked) open(await load(await window.hospitalCase));
+      else {
+        await CadSamples.init();
+        open();
+      }
+      initial.hidden = true;
+    } catch (err) {
+      // A bad second mesh must not open the first mesh alone or a practice scan.
+      const failure = document.createElement('dialog');
+      failure.setAttribute('role', 'alertdialog');
+      failure.textContent = 'CAD could not open this case. ' + err.message +
+        ' Use Back to clinic to check the scans and reopen the case.';
+      failure.oncancel = e => e.preventDefault();
+      document.body.append(failure);
+      failure.showModal();
+      initial.textContent = '';
+    }
+  }
+  return {active, linked, launch, setup, accepts};
+})();
 const CadSetup=(()=>{
   const $=k=>document.getElementById("setup"+k);
   let options,kind,chosen,source,local,original,example,view,displayed,drag,busy=false,sites=[];
@@ -11601,6 +11684,7 @@ const CadSetup=(()=>{
       const target=displayed;
       try{
         if(!target)throw Error("Load a working scan.");
+        if(!HospitalCADEntry.accepts(target,chosen))throw Error("Check the working arch and tooth selection.");
         const q=model||CadOrder.reset(target,kind,chosen);
         if(kind==="bridge")q.options.pontics=forms;
         if(sites.length===CadProject.siteCount(kind))q.sites=sites.slice();
@@ -11691,6 +11775,7 @@ const CadSetup=(()=>{
     for(const b of $("Kinds").children)b.setAttribute("aria-pressed",b.dataset.orderKind===kind);
     for(const b of $("Chart").querySelectorAll("button")){
       const i=chosen.indexOf(+b.dataset.fdi);
+      b.disabled=!HospitalCADEntry.accepts(local,[+b.dataset.fdi]);
       b.setAttribute("aria-pressed",i>=0);
       b.classList.toggle("support",kind==="bridge"&&i>=0&&(i===0||i===chosen.length-1));
     }
@@ -11731,8 +11816,10 @@ const CadSetup=(()=>{
     $("Create").textContent=options.edit&&original===displayed?"Reset design & apply":"Start case →";
     show(error||(!displayed?"Load a working scan.":options.edit&&original===displayed?"Clears the current margin and design. Undo restores both.":displayed.demo?"Teaching case · Research only":"Confirm the correct arch, tooth and millimetre scale."));
     if(!error)updateBridge();fit();
+    HospitalCADEntry.setup($,local,q=>{local=q;chosen=[];forms={};render()},options.first);
   }
   async function loadFile(file,role){
+    if(HospitalCADEntry.linked&&options.first)return show("Reopen the Hospital case to replace its scans.",true);
     if(!file||busy)return;
     busy=true;$("Dialog").classList.add("reading");$("Create").disabled=true;show("Reading local file…");
     try{
@@ -11761,7 +11848,7 @@ const CadSetup=(()=>{
     local=original;kind=original?.kind||"crown";chosen=config.edit?CadOrder.targets(original):[];
     forms=config.edit&&original?.options.pontics?{...original.options.pontics}:{};
     pickMode="supports";model=studyBridge=null;
-    source=local?"user":"study";example="";$("Close").hidden=!!config.first;
+    source=local||HospitalCADEntry.linked?"user":"study";example="";$("Close").hidden=!!config.first;
     $("Splints").hidden=$("More").hidden=$("Open").hidden=!!config.edit;
     $("Dialog").showModal();render();
   }
@@ -14815,12 +14902,13 @@ const CadSplintCase=(()=>{
     }
     return out;
   }
-  function create(raw,{other=null,arch="upper",axis="+Z",tilt=[0,0],title="New splint",demo=false,options={},checks={}}={}){
+  function create(raw,{other=null,appliance=null,arch="upper",axis="+Z",tilt=[0,0],title="New splint",demo=false,options={},checks={}}={}){
     assert(["upper","lower"].includes(arch)&&typeof title==="string"&&title.trim()&&title.length<=64,"Check arch and case ID.");
     assert(P.axes.includes(axis)&&Array.isArray(tilt)&&tilt.length===2&&tilt.every(v=>Number.isFinite(v)&&Math.abs(v)<=70),"Check insertion axis.");
     function check(m){const {span}=V.bounds(m);assert(span>=10&&span<=180&&m.triangles?.length,"Use one full arch in millimetres.")}
     check(raw);if(other)check(other);
-    return {kind:"splint",raw,other,arch,axis,tilt,title,demo:demo===true,scan:P.work(raw,axis,tilt),opposing:P.work(other,axis,tilt),
+    assert(appliance===null||appliance==="splint"||appliance==="nightguard","Unknown appliance type.");
+    return {kind:"splint",appliance,raw,other,arch,axis,tilt,title,demo:demo===true,scan:P.work(raw,axis,tilt),opposing:P.work(other,axis,tilt),
       options:settings(options),checks:settings(checks,limits),outline:[],result:null,base:null,edited:false};
   }
   function orient(p,axis,tilt){return create(p.raw,{...p,axis,tilt})}
@@ -14932,7 +15020,7 @@ const CadSplintCase=(()=>{
     const {kind,arch,axis,tilt,options,checks,outline,demo,title,edited}=p;
     const local=R.encode(p.result);
     const version=local||options.blockSlope!==G.defaults.blockSlope?2:1;
-    const meta={kind,version,arch,title,axis,tilt,options,checks,outline,demo,edited,generated:!!p.result};
+    const meta={kind,version,appliance:p.appliance,arch,title,axis,tilt,options,checks,outline,demo,edited,generated:!!p.result};
     if(local)meta.local=local;
     if(demo&&credits)meta.studyCredits=credits;
     return F.encode({meta,scan:p.raw,opposing:p.other,base:p.base,final:p.result?.mesh.vertices??null});
@@ -15012,7 +15100,7 @@ const CadSplintCase=(()=>{
   }
   function report(p,quality,audit){
     const m=quality,range=a=>a?{minimum:a.min,maximum:a.max,samples:a.count,coverage:a.coverage}:null;
-    return {format:"Oyudent splint review 1",units:"mm",arch:p.arch,example:p.demo,orientation:{axis:p.axis,tilt:p.tilt},
+    return {format:"Oyudent splint review 1",appliance:p.appliance,units:"mm",arch:p.arch,example:p.demo,orientation:{axis:p.axis,tilt:p.tilt},
       shell:p.options,review:p.checks,outlinePoints:p.outline.length,estimatedSamples:p.result.metrics.estimated,
       blockOut:{method:"Axial lift above supported samples before clearance and painted relief",slope:p.options.blockSlope,
         maximum:p.result.metrics.maxLift,mean:p.result.metrics.meanLift,aboveFiveMicrons:p.result.metrics.lifted},
@@ -15630,7 +15718,84 @@ if(typeof module!=="undefined")module.exports=CadSplintProfile;
 <script>
 // cad-splint-ui.js
 "use strict";
+const hospitalAppliance = (function applianceStudio(S, surface, mode) {
+  const night = mode === 'nightguard';
+  const appliance = night ? 'nightguard' : 'splint';
+  const name = night ? 'Night Guard' : 'Auto Splint';
+  const profile = S.presets[night ? 'balance' : 'flat'];
+  const filename = night ? 'Night-Guard' : 'Splint';
+  const axisFor = arch => arch === 'upper' ? '-Z' : '+Z';
+  const titleFor = arch => (arch === 'upper' ? 'Upper ' : 'Lower ') + (night ? 'night guard' : 'splint');
+  function create(raw, {arch, other=null, axis=axisFor(arch), title=titleFor(arch), demo=false}) {
+    return S.create(raw, {arch, axis, title, other, demo, appliance, options:profile.values});
+  }
+  // A continuous analytic arch with rounded ridges. Both meshes share one frame.
+  // No files, anatomy datasets or patient coordinates are used for this example.
+  function practice(arch) {
+    function mesh(upper) {
+      const v=[], t=[], length=280, width=36, sign=upper?1:-1;
+      for(let i=0;i<=length;i++) {
+        const u=i/length, theta=(u-.5)*Math.PI, molar=Math.abs(2*u-1);
+        const ripple=Math.pow(Math.sin(Math.PI*14*u),2);
+        const span=(4.3+2.2*molar)*(upper?1:.96);
+        for(let j=0;j<=width;j++) {
+          const w=2*j/width-1, r=span*w*(.9+.10*ripple);
+          const x=(23+r)*Math.sin(theta),y=18-(40+r)*Math.cos(theta);
+          const cusp=Math.exp(-Math.pow((Math.abs(w)-.34)*5,2));
+          const z=sign*(1.65+5*Math.pow(w,4)+.9*(1-ripple)+.42*(1-cusp)*molar);
+          v.push(x,y,z);
+          if(i&&j) {
+            const d=i*(width+1)+j,b=d-1,c=d-width-1,a=c-1;
+            if(upper)t.push(a,b,c,b,d,c);
+            else t.push(a,c,b,b,c,d);
+          }
+        }
+      }
+      return surface.fromTriangles(new Float32Array(v),new Uint32Array(t),[231,220,206]);
+    }
+    const upper=arch==='upper';
+    return create(mesh(upper), {arch,other:mesh(!upper),demo:true,title:'Practice · '+titleFor(arch)});
+  }
+  async function linked(files, read) {
+    if(!Array.isArray(files)||!files.length||files.length>2)throw Error('Choose one or two arch scans.');
+    const meshes=new Map();
+    for(const file of files) {
+      if(!['lower','upper'].includes(file?.kind)||meshes.has(file.kind))throw Error('Use one scan per arch.');
+      meshes.set(file.kind,read(await file.arrayBuffer(),file.name).mesh);
+    }
+    const arch=meshes.has('upper')?'upper':'lower';
+    return create(meshes.get(arch),{arch,other:meshes.get(arch==='upper'?'lower':'upper')});
+  }
+  function swap(project,arch) {
+    if(!project.other || arch===project.arch)throw Error('Choose an opposing scan before changing arches.');
+    return create(project.other,{arch,other:project.raw,demo:project.demo,title:project.title===titleFor(project.arch)?titleFor(arch):project.title});
+  }
+  function load(bytes) {
+    const q=S.load(bytes);
+    if(q.appliance&&q.appliance!==appliance)throw Error('Open this project in '+(q.appliance==='nightguard'?'Night Guard':'Auto Splint')+'.');
+    return {...q,appliance};
+  }
+  function worklist(p,quality) {
+    const open=[];
+    if(!p.result)open.push('Generate the shell');
+    if(!p.other)open.push('Opposing scan missing. Bite was not checked');
+    if(p.result&&!quality)open.push('Run the geometry checks');
+    if(quality) {
+      if(quality.thin)open.push(quality.thin+' wall samples below the selected limit');
+      if(quality.bite&&quality.belowGap)open.push(quality.belowGap+' gaps below the selected target');
+      if(p.other&&!quality.bite?.count)open.push('No measured bite samples');
+      if(p.result.metrics.estimated)open.push(p.result.metrics.estimated+' estimated fitting samples');
+    }
+    const match=Object.values(S.presets).find(preset=>Object.entries(preset.values).every(([k,v])=>p.options[k]===v));
+    return {appliance,profile:match?.name||'Custom',scope:'Research only. No clinical or manufacturing validation.',
+      review:night?['Inspect fitting surface and border','Check wall distances','Review opposing contacts']:
+        ['Review insertion and block-out','Inspect the plane and border','Check static and simulated gaps'],
+      open};
+  }
+  return {name,appliance,profile,filename,create,practice,linked,swap,load,titleFor,worklist};
+})(CadSplintCase, Surface, new URLSearchParams(location.search).get("mode"));
 const CadSplintUI=(()=>{
+  const A=hospitalAppliance, linkedCase=!!window.hospitalCase;
   const S=CadSplintCase,T=CadSplintTools,O=CadOutline,G=CadSplint,R=CadSplintRelief,U=CadSplintSurvey;
   const $=id=>document.getElementById("sp"+id);
   const stages=["Scans","Insertion","Border","Shell","Sculpt","Occlusion","Review"];
@@ -15813,10 +15978,13 @@ const CadSplintUI=(()=>{
         <div class="spGroup"><button id="spCancel" class="secondary">Cancel</button><button id="spConfirm" class="primary"></button></div></dialog>
       <div id="spLoading" hidden><div><b id="spProgress"></b><button id="spStop" class="secondary">Cancel</button></div></div>`;
     document.body.append(root);
+    root.querySelector(".spBrand span").textContent=A.name;
+    find("restoreApp").hidden=true;
+    $("NewTitle").textContent="New "+A.name;
     canvas=$("View");view=CadView.create(canvas,$("Overlay"));cam=view.cam;
     $("Engine").textContent=(view.gpu?"WebGL 2":"Software")+" · Local";
     $("Cancel").onclick=()=>{$("Dialog").close();setupArch=p.arch;draw()};$("Stop").onclick=()=>request?.();
-    for(const [id,t] of Object.entries({undo:"Undo (Ctrl+Z)",redo:"Redo (Ctrl+Y)",help:"Help and data credits",fit:"Fit (F)",isolate:"Isolate splint (I)",shade:"Switch material",section:"Cut section",ruler:"Measure two points"})){
+    for(const [id,t] of Object.entries({undo:"Undo (Ctrl+Z)",redo:"Redo (Ctrl+Y)",help:"Help and data credits",fit:"Fit (F)",isolate:"Isolate appliance (I)",shade:"Switch material",section:"Cut section",ruler:"Measure two points"})){
       const b=find(id);b.title=t;b.setAttribute("aria-label",t);
     }
     events();
@@ -15869,8 +16037,7 @@ const CadSplintUI=(()=>{
     go(p.result?3:p.outline.length?2:0);
   }
   function demo(arch,blank=false){
-    const pair=CadSamples.studyPair(arch);
-    use(S.create(pair.raw,{...pair,arch,demo:true,title:arch==="upper"?"Upper arch study":"Lower arch study"}));
+    use(A.practice(arch));
     if(!blank)generate(true,true);
   }
   function generate(auto=false,clean=false){
@@ -15931,7 +16098,7 @@ const CadSplintUI=(()=>{
     draw();
   }
   function layerRows(){
-    const list=[["design","Splint","#68dfee",p.result],["working",p.arch==="upper"?"Upper scan":"Lower scan","#f0dfc8",p.scan],
+    const list=[["design",A.name,"#68dfee",p.result],["working",p.arch==="upper"?"Upper scan":"Lower scan","#f0dfc8",p.scan],
       ["opposing","Opposing arch","#9caef5",p.other]];
     $("Layers").innerHTML=list.filter(a=>a[3]).map(([id,text,color])=>{
       const v=isolate?(id==="design"?100:0):layers[id];
@@ -16042,9 +16209,9 @@ const CadSplintUI=(()=>{
     $("CompareLabel").hidden=!proposal?.next;
     if(proposal?.next)$("CompareLabel").textContent=({before:"Original • minimum gap",after:"Preview • minimum gap",cut:"Preview • removed material"})[viewMode];
     window.oyudentDirty=dirty()||ctx.restorationDirty()||!!draft?.length;
-    document.title="Oyudent CAD · Splint · "+p.title.replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/g," ");
+    document.title="Oyudent · "+A.name+" · "+p.title.replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/g," ");
     $("Title").textContent=p.title+(dirty()?" •":"");$("Title").title=p.title;
-    $("Study").textContent=p.demo?"Teaching scan":"Local case";
+    $("Study").textContent=p.demo?"Synthetic practice":linkedCase?"Hospital draft":"Local draft";
     find("undo").disabled=!!proposal||!undo.length&&!draft?.length;find("redo").disabled=!!proposal||!redo.length||!!draft;
     find("export").disabled=!p.result||!!draft||!!proposal;find("save").disabled=!!draft||!!proposal;
     for(const k of ["isolate","shade","section"])find(k).disabled=!p.result||!!draft;
@@ -16058,6 +16225,11 @@ const CadSplintUI=(()=>{
     const pos=$("Inspector").scrollTop;
     $("Inspector").innerHTML=controls();$("Inspector").scrollTop=pos;
     if($("Name"))$("Name").value=p.title;
+    find("export").hidden=stage===6;
+    if(linkedCase){
+      for(const key of ["new","open","scan","opposing","noOpp"])if(find(key))find(key).hidden=true;
+      if(!p.other&&find("arch-"+(p.arch==="upper"?"lower":"upper")))find("arch-"+(p.arch==="upper"?"lower":"upper")).disabled=true;
+    }
     const next=stage===6?"Export STL":stage===2&&!p.outline.length?"Auto border":stage===3&&!p.outline.length?"Auto design":(stage===2||stage===3)&&!p.result?"Build shell":"Next · "+stages[stage+1];
     $("Next").innerHTML=button("back","", "undo","secondary",stage===0)+button("next",next,stage===6?"export":"arrow","primary",!!draft);
     find("back").title="Previous step";
@@ -16066,7 +16238,6 @@ const CadSplintUI=(()=>{
     const tools=[["orbit","Orbit","orbit"],["pan","Pan","pan"]];
     if(stage===2)tools.push(["edit","Edit border","pen"]);
     if(stage===4)tools.push(["add","Add","add"],["remove","Remove","remove"],["smooth","Smooth","smooth"]);
-    else if(!draft)tools.push(["measure","Measure","measure"]);
     $("Tools").innerHTML=tools.map(([k,label,icon])=>button("tool-"+k,label,icon,tool===k?"active":"",!!draft)).join("");
     canvas.style.cursor=tool==="orbit"?"grab":tool==="pan"?"move":"crosshair";$("Brush").hidden=true;
     $("Info").textContent=(p.arch==="upper"?"Upper":"Lower")+" · "+p.axis+" · "+((p.result||{mesh:p.scan}).mesh.triangles.length/3).toLocaleString()+" faces";
@@ -16287,14 +16458,14 @@ const CadSplintUI=(()=>{
     if(stage===0){
       html=block("Working arch",'<label class="field">Case ID<input type="text" id="spName" maxlength="64"></label>'+
         tiles({upper:"Upper",lower:"Lower"},setupArch,"arch-")+
-        button("scan","Import working scan","folder","secondary wide")+hint("Select the arch before importing. Use de-identified STL, PLY or OBJ files in mm.")+
+        button("scan","Import working scan","folder","secondary wide")+hint(linkedCase?"Verify the working arch, scale in mm and insertion direction. To replace scans, return to the chart.":"Select the arch before importing. Use de-identified STL, PLY or OBJ files in mm.")+
         label("Current arch",p.arch==="upper"?"Upper":"Lower")+label("Triangles",(p.raw.triangles.length/3).toLocaleString())+
-        button("repair","Inspect & repair","magic","secondary wide")+button("auto","Auto design splint","magic","primary wide")+(repairStats?hint(repairStats):""))+
+        button("repair","Inspect & repair","magic","secondary wide")+button("auto",A.appliance==="nightguard"?"Generate night guard":"Generate splint","magic","primary wide")+(repairStats?hint(repairStats):""))+
         block("Opposing arch",button("opposing",p.other?"Replace opposing scan":"Add opposing scan","folder","secondary wide")+
           (p.other?button("noOpp","Remove opposite","","wide"):"")+hint("The scans must already share bite coordinates. Check the alignment visually.")+practice())+
-        block("Practice from scans",group(button("freshUpper","Upper scans")+button("freshLower","Lower scans"))+
+        (linkedCase?"":block("Synthetic practice",group(button("freshUpper","Upper scans")+button("freshLower","Lower scans"))+
           hint("Start with both study arches. The bite is illustrative. No border or shell is loaded.")+
-          group(button("demoUpper","Upper example")+button("demoLower","Lower example")));
+          group(button("demoUpper","Upper example")+button("demoLower","Lower example"))));
     }
     if(stage===1){
       html=block("Path of insertion",select("axis","Occlusal direction",Object.fromEntries(CadProject.axes.map(k=>[k,k])),p.axis)+
@@ -16323,14 +16494,14 @@ const CadSplintUI=(()=>{
         ["M2 18Q9 -2 15 10T26 9T38 11T48 16","M2 17Q7 4 15 8T28 8T40 8L48 16","M2 17L8 6H42L48 17"][i]+'"/></svg>'+v.name+'</button>').join("")+'</div>'+
         (r?'<div class="spSummary">'+label("Scan coverage",pct(m.coverage))+label("Estimated samples",m.estimated)+
           (m.estimated?button("locate",locate?"Hide markers":"Locate estimates","focus",locate?"active wide":"secondary wide"):"")+
-          (p.edited?label("Surface","Sculpted"):label("Area",m.area.toFixed(0)+" mm²"))+'</div>':button("build","Build splint","magic","primary wide"))+
+          (p.edited?label("Surface","Sculpted"):label("Area",m.area.toFixed(0)+" mm²"))+'</div>':button("build","Build shell","magic","primary wide"))+
         (!has?button("stage-2","Set border first","pen","secondary wide"):""))+
         (r?group(button("fitMap","Fit map","inspect",analysis?.mode==="fit"?"active":"")+button("refine","Refine to scan","magic"))+
           (analysis?.mode==="fit"?label("Rim 95th percentile",mm(analysis.rimP95))+label("Over 0.50 mm",analysis.above)+hint("Nearest scan distance from each inner vertex. Inspect red patches on the fitting side."):""):"")+
         blockPanel(r)+block("Fit & form",["thickness","gap","flatness","smooth","edgeRound","pitch"].map(k=>range(k,G.params[k],o[k])).join("")+
           hint("Thickness and clearance are axial construction settings. Use Review for measured distances.")+
           (p.edited?hint("Regenerating replaces manual surface edits.",true):""))+
-        block("Inspection",group(button("inside","Fitting side")+button("wall","Wall map"))+button("stage-2","Edit border","pen","secondary wide"));
+        block("Inspection",group((A.appliance==="nightguard"?"":button("inside","Fitting side"))+button("wall","Wall map"))+button("stage-2","Edit border","pen","secondary wide"));
     }
     if(stage===4){
       const placing=tool==="pad"||tool==="ramp";
@@ -16381,7 +16552,7 @@ const CadSplintUI=(()=>{
           label("Bite sampling",quality.bite?pct(quality.bite.coverage):"No opposing scan")+
           quality.warnings.map(t=>hint(t,true)).join(""):""))+
         block("Inspect",group(button("wall","Wall map")+button("verticalWall","Vertical")+button("gap","Bite gap","","",!p.other))+
-          group(button("plain","Surface")+button("section","Section")+button("ruler","Measure"))+
+          button("plain","Show surface","","secondary wide")+
           (r.metrics.estimated?button("locate",locate?"Hide markers":"Locate estimates","focus","secondary wide"):"")+
           (!p.other?button("fitMap","Fit map","focus","secondary wide"):"")+button("report","Save review JSON","save","secondary wide")+
           hint("Reference values use the saved opening. Paths simulate movement. No validation for treatment or fabrication."));
@@ -16394,6 +16565,15 @@ const CadSplintUI=(()=>{
       if(reviewTab==="motion")html=motionPanel();
       if(reviewTab==="rescan")html=rescanPanel();
       html='<div class="spReviewTabs">'+tiles(tabs,reviewTab,"review-")+'</div>'+html;
+    }
+    if(stage===0||stage===3||stage===6&&reviewTab==="summary"){
+      const work=A.worklist(p,quality);
+      const start=A.appliance==="nightguard"?"Review the fitting surface, edges and wall map.":"Review the insertion direction, trim line and opposing gaps.";
+      const next=A.appliance==="nightguard"?button("inside","Inspect fitting side","focus","secondary wide"):
+        button("stage-5","Inspect occlusion","focus","secondary wide",!p.other);
+      const description=stage===6?work.review.map((item,i)=>hint((i+1)+". "+item)).join("")+work.open.map(t=>hint(t,true)).join(""):
+        hint("Profile · "+work.profile+". "+start)+(stage===3&&r?next:"");
+      html=block(stage===6?"Review guide":A.name,description+(!p.other&&stage!==6?hint("No opposing scan. Bite unchecked.",true):""))+html;
     }
     if(clip)html=block("Section",tiles({0:"X",1:"Y",2:"Z"},String(cutAxis),"cut-")+
       range("slice",["Position",0,100,1,50,"%"],cutPosition)+group(button("reverseCut","Reverse")+button("uncut","Close cut"))+hint("Pick two points in the section inset to measure. Scroll there to zoom and right-click to refit."))+html;
@@ -16410,7 +16590,7 @@ const CadSplintUI=(()=>{
     $("Start").onclick=()=>{
       const working=$("WorkingFile").files[0],opposing=$("OtherFile").files[0];
       const arch=$("Arch").value,axis=$("Axis").value;
-      const title=$("CaseName").value.trim()||(arch==="upper"?"Upper splint":"Lower splint");
+      const title=$("CaseName").value.trim()||A.titleFor(arch);
       if(!working)return;
       $("New").close();
       replaceCase(()=>task("Opening the selected scans.",async()=>{
@@ -16420,7 +16600,7 @@ const CadSplintUI=(()=>{
           return CadImport.read(await f.arrayBuffer(),f.name).mesh;
         }
         const raw=await read(working),other=await read(opposing);
-        const q=S.create(raw,{arch,axis,title,other});
+        const q=A.create(raw,{arch,axis,title,other});
         use(q,false);layers.opposing=other?45:0;draw();
         note("Check scan alignment and the insertion direction before designing.");
       }));
@@ -16432,7 +16612,7 @@ const CadSplintUI=(()=>{
     const input=$("File");input.value="";input.accept=role==="motion"?".csv":role==="open"?".oysplint,.stl,.obj,.ply":".stl,.obj,.ply";input.click();
   }
   function importFile(file,role){
-    if(!file||busy)return;
+    if(!file||busy||linkedCase&&role!=="motion"&&role!=="rescan")return;
     if(role==="motion"||role==="rescan")return compareFile(file,role);
     const run=()=>task("Reading local scan…",async()=>{
       const isProject=/\.oysplint$/i.test(file.name);
@@ -16440,7 +16620,7 @@ const CadSplintUI=(()=>{
       if(file.size>(isProject?CadFile.limits:CadImport.limits).bytes)throw Error("The file exceeds the local size limit.");
       const bytes=await file.arrayBuffer();
       if(isProject){
-        const q=S.load(bytes);use(q);note("Editable splint opened.");return;
+        const q=A.load(bytes);use(q);note(A.name+" project opened.");return;
       }
       const mesh=CadImport.read(bytes,file.name).mesh;
       if(role==="opposing"){
@@ -16448,7 +16628,7 @@ const CadSplintUI=(()=>{
         commit(S.opposing(p,mesh));motion=transient();go(stage===5?5:0);
         layers.opposing=55;draw();note("Verify registration. Both meshes use the same scan coordinates.");return;
       }
-      use(S.create(mesh,{arch:setupArch,title:setupArch==="upper"?"Upper splint":"Lower splint"}),false);
+      use(A.create(mesh,{arch:setupArch}),false);
       note("Confirm the jaw and insertion axis. Scans use millimetres.");
     });
     if(role==="opposing")run();else replaceCase(run);
@@ -16520,11 +16700,11 @@ const CadSplintUI=(()=>{
       draw();note("Applied scan repair. Undo restores the previous version.");
     }});
   }
-  const filename=()=>"Oyudent-Splint-"+(p.arch==="upper"?"Upper":"Lower");
+  const filename=()=>"Oyudent-"+A.filename+"-"+(p.arch==="upper"?"Upper":"Lower");
   function save(){
     if(draft)return note("Finish or cancel your border before saving.",true);
     task("Saving editable case…",async()=>{
-      const bytes=S.save(p,CadSamples.license);
+      const bytes=S.save(p,null);
       if(await ctx.download(bytes,filename()+".oysplint")){saved=p;draw();note("Editable splint saved.")}
     });
   }
@@ -16535,7 +16715,7 @@ const CadSplintUI=(()=>{
     return task("Checking wall distances, coverage and mesh geometry…",async()=>{
       quality=S.inspect(p);analysis=quality.wall;draw();
       const bytes=S.stl(p);
-      const native=await window.oyudentDesktop.auditSTL(bytes);
+      const native=await window.oyudentDesktop?.auditSTL?.(bytes);
       if(native&&(!(native.area>0)||!(native.volume>0)||native.faces!==p.result.mesh.triangles.length/3))throw Error("Native mesh measurements disagree with the design. Check the shell.");
       audit=native||{faces:p.result.mesh.triangles.length/3,nativeUnavailable:true};
       draw();
@@ -16543,7 +16723,7 @@ const CadSplintUI=(()=>{
         if(await ctx.download(bytes,filename()+"-research.stl"))note("Shell exported in the original scan coordinates.");
       });
       if(action==="report"){
-        const data=new TextEncoder().encode(JSON.stringify({...S.report(p,quality,audit),...additions()},null,2));
+        const data=new TextEncoder().encode(JSON.stringify({...S.report(p,quality,audit),worklist:A.worklist(p,quality),...additions()},null,2));
         if(await ctx.download(data,filename()+"-review.json"))note("Geometric review saved.");
       }else if(action==="export"){
         const warn=quality.warnings.slice();
@@ -16655,6 +16835,7 @@ const CadSplintUI=(()=>{
   }
   function action(id){
     if(busy||!id||!p)return;
+    if(linkedCase&&["new","open","scan","opposing","noOpp","freshUpper","freshLower","demoUpper","demoLower","restoreApp"].includes(id))return;
     if(proposal&&!id.startsWith("view-")&&!["fit","tool-orbit","tool-pan","tool-measure","focusMin"].includes(id))return previewAction(id);
     if(draft&&!["pop","cancelTrace","closeBorder","undo","help","fit","open"].includes(id)&&!id.startsWith("view-")){
       note("Finish or cancel the border first.",true);return;
@@ -16700,10 +16881,16 @@ const CadSplintUI=(()=>{
     }
     if(id.startsWith("cut-")){cutAxis=+id.slice(4);cut();return}
     if(id.startsWith("arch-")){
-      setupArch=id.slice(5);
-      if(p.demo&&p.arch!==setupArch)return replaceCase(()=>demo(setupArch));
-      if(!p.demo&&p.arch!==setupArch)commit({...p,arch:setupArch});
-      draw();return;
+      const arch=id.slice(5);
+      if(p.arch===arch)return;
+      if(p.demo)return replaceCase(()=>demo(arch));
+      if(!p.other){
+        if(linkedCase)return note("Attach the other arch to this Hospital case first.",true);
+        setupArch=arch;newCase();return;
+      }
+      const change=()=>{commit(A.swap(p,arch));setupArch=p.arch;go(0);note("Working and opposing scans swapped. Check the insertion direction.")};
+      if(p.outline.length||p.result)return confirmAction("Change working arch?","This clears the current border, shell and adjustments. Undo restores this version.","Swap arches",change);
+      change();return;
     }
     if(id.startsWith("shape-")){
       const options={...p.options,...S.presets[id.slice(6)].values};
@@ -17043,10 +17230,22 @@ const CadSplintUI=(()=>{
       setBusy(true,"Opening the splint case.");
       file.then(bytes=>{
         if(!bytes)throw Error("Could not read the local project.");
-        use(S.load(bytes));
+        use(A.load(bytes));
         setBusy(false);
       }).catch(e=>{setBusy(false);demo("upper");note("Opening failed. Showing the teaching scan. "+e.message,true)});
-    }else if(!p&&window.hospitalCase){task("Opening hospital scans",async()=>{const files=await window.hospitalCase;const meshes=await Promise.all(files.map(async f=>CadImport.read(await f.arrayBuffer(),f.name).mesh));const arch=files[0].kind,other=meshes[1]||null;use(S.create(meshes[0],{arch,axis:arch==="upper"?"-Z":"+Z",title:"Hospital splint",other}),false);layers.opposing=other?45:0;draw();note("Inspect the arches and insertion direction before auto design.");});}else if(!p)demo("upper");else{draw();view.update()}
+    }else if(!p&&linkedCase){
+      task("Reading Hospital scans…",async()=>{
+        try{
+          const project=await A.linked(await window.hospitalCase,CadImport.read);
+          use(project);layers.opposing=project.other?45:0;draw();
+          note("Verify the working arch, scale and insertion direction before generating.");
+        }catch(e){
+          const failure=document.createElement("dialog");failure.setAttribute("role","alertdialog");
+          failure.textContent="Cannot open the selected scans. "+e.message+" Return to the chart to check the files.";
+          failure.oncancel=event=>event.preventDefault();document.body.append(failure);failure.showModal();
+        }
+      });
+    }else if(!p)demo("upper");else{draw();view.update()}
   }
   return {open,get dirty(){return dirty()||!!draft?.length},get active(){return visible()}};
 })();
@@ -17459,7 +17658,7 @@ const CadSplintUI=(()=>{
         (o.units>3?btn("samePontics","Apply to all pontics","check"):"")+
         (stage===7&&result?btn("editBridge","Edit anatomy & connectors","controls"):""));
     }
-    if(!cast&&[0,1,2,7].includes(stage))html+=section("",btn("auto","Auto design","magic"));
+
     if(!cast&&[3,4].includes(stage))html+=section("",btn("learn","Learn from design","learning"));
     if(stage===7){
       html+=section("Treatment area",btn("changeOrder",p.kind==="cast"?"Change restoration":"FDI "+CadOrder.targets(p).join(" · "),"pen")+
@@ -17643,7 +17842,7 @@ const CadSplintUI=(()=>{
       if(update){
         lab=null;brush.unit=null;onlySite=true;commit(q,7);home();
       }else start(q,q.demo);
-      jump(q.kind==="bridge"&&q.result?2:7);
+      jump(HospitalCADEntry.linked?0:q.kind==="bridge"&&q.result?2:7);
       if(!q.result&&CadWorksite.region(q))CadWorksite.focus(cam,CadWorksite.region(q));
       scene();
     }});
@@ -17672,10 +17871,31 @@ const CadSplintUI=(()=>{
     for(const b of $("dialogContent").querySelectorAll("[data-real]"))b.onclick=()=>load(()=>CadSamples.arch(b.dataset.real));
     for(const b of $("dialogContent").querySelectorAll("[data-demo]"))b.onclick=()=>load(()=>P.demo(b.dataset.demo));
   }
-  async function download(bytes,name){
-    if(!window.oyudentDesktop?.save)throw Error("Desktop save is unavailable. Reopen Oyudent CAD.");
-    return window.oyudentDesktop.save(bytes,name);
+  const download=async function hospitalDownload(bytes,name) {
+  if(window.oyudentDesktop?.save)return window.oyudentDesktop.save(bytes,name);
+  if(typeof window.showSaveFilePicker==='function' && navigator.userActivation?.isActive) {
+    try {
+      const file=await window.showSaveFilePicker({suggestedName:name});
+      const stream=await file.createWritable();
+      try {await stream.write(bytes);await stream.close()}
+      catch(e){await stream.abort().catch(()=>{});throw e}
+      return true;
+    }catch(e){
+      if(e.name==='AbortError')return false;
+      if(e.name!=='SecurityError')throw e;
+    }
   }
+  const url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
+  const a=document.createElement('a');
+  a.download=name;a.href=url;document.body.append(a);
+  try{a.click()}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
+  const text=document.createElement('div');
+  text.setAttribute('role','status');
+  text.style.cssText='position:fixed;left:50%;bottom:46px;transform:translateX(-50%);z-index:150000;background:#21374b;color:#fff;padding:12px 20px;border-radius:10px;box-shadow:0 4px 20px #0004;pointer-events:none';
+  text.textContent='Download requested. Check your downloads for '+name+'.';
+  document.body.append(text);setTimeout(()=>text.remove(),6800);
+  return false;
+};
   const fileName=()=>["Oyudent",p.kind,p.kind==="cast"?"study":p.tooth].join("-");
   function save(){
     task("Packing editable case.",async()=>{
@@ -18423,15 +18643,13 @@ const CadSplintUI=(()=>{
     }});
   }
   on("switchSplint",splints);
-  (async()=>{
-    try{
-      await CadSamples.init();
-      start(CadSamples.upper?CadSamples.natural():P.mark(P.demo(),[]));
-      if(CadSamples.upper)splints();else caseSetup();
-    }catch(e){
-      console.error(e);start(P.mark(P.demo(),[]));warn(e);caseSetup();
-    }finally{$("initial").hidden=true}
-  })();
+  if(HospitalCADEntry.active){HospitalCADEntry.launch(caseSetup);return;}
+  try{
+    splints();
+    $("initial").hidden=true;
+  }catch(e){
+    $("initial").textContent="Could not start "+hospitalAppliance.name+". "+e.message;
+  }
 })();
 
 </script>

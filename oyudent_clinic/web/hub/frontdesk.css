@@ -1,0 +1,66 @@
+/* Reception queue and patient handoff. */
+.fd .heading input{width:auto}
+.fd .heading p{font-size:13px}
+.fd .hbtn{white-space:normal}
+.fd-tabs,.fd-tabs button,.fd-report,.fd-tip,.fd h2:has(svg){display:flex;align-items:center;gap:9px}
+.fd-tabs{margin-bottom:17px;overflow-x:auto;padding:3px;scrollbar-width:thin}
+.fd-tabs button{flex:none;white-space:nowrap;font-size:13px;font-weight:500;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);transition:background .15s}
+.fd-tabs button:hover{border-color:var(--accent)}
+.fd-tabs [aria-pressed=true]{color:white;background:#2358c9;border-color:#2358c9}
+.fd-tabs b{font-size:12px;text-align:center;background:var(--bg);min-width:24px;border-radius:7px;padding:3px 5px;font-variant-numeric:tabular-nums}
+.fd-tabs [aria-pressed=true] b{background:#ffffff29}
+.fd-grid{display:grid;grid-template-columns:minmax(310px,.8fr) minmax(0,1.28fr);gap:18px;align-items:start}
+.fd .stack{gap:14px}
+.fd-list{position:relative;padding:7px;max-height:clamp(270px,60vh,760px);overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+.fd-list button{width:100%;padding:14px 10px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;border:1px solid transparent;border-radius:12px}
+.fd-list button+button{margin-top:3px}
+.fd-list button:hover{background:var(--hover)}
+.fd-list [aria-pressed=true]{background:var(--tint);border-color:var(--accent)}
+.fd-list time{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.fd-list [aria-pressed=true] time,.fd-message svg,.fd-report svg{color:var(--accent)}
+.fd-list strong,.fd-list small{overflow-wrap:anywhere}
+.fd-list strong{font-size:14px}
+.fd-list small{margin-top:3px}
+.fd-phase{display:inline-block;font-size:11px;font-weight:600;padding:5px 9px;border-radius:12px;line-height:1.45;background:var(--tint);color:var(--accent2)}
+.fd-phase[data-phase=finished]{background:#dbf6ed;color:#086856}
+.fd-phase[data-phase=waiting],.fd-phase[data-phase=missed]{color:var(--alert);background:var(--warn)}
+.fd-phase[data-phase=active]{color:#633fa5;background:#ede7ff}
+.fd-info,.fd-message,.fd-find{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.fd-info h2{font-size:21px;margin-bottom:4px}
+.fd-info small{overflow-wrap:anywhere}
+.fd-tip{background:var(--bg);border-radius:12px;padding:14px}
+.fd-tip span{flex:none}
+.fd-tip p,.fd-report,.fd-next{font-size:13px;line-height:1.6;color:var(--ink)}
+.fd-report{border-top:1px solid var(--line);padding-top:14px;flex-wrap:wrap}
+.fd-report span,.fd-message .hrow small{flex:1 1 180px}
+.fd-message textarea{font-size:15px;line-height:1.55;padding:15px;border-radius:13px}
+.fd-message [role=status]{font-weight:600;color:var(--accent)}
+.fd-message [role=status]:empty,.fd-find [data-fd=picker]:empty{display:none}
+.fd-empty{display:grid;justify-items:center;text-align:center;gap:16px;padding:42px 12px}
+.fd-empty svg{width:32px;height:32px;color:var(--accent)}
+.fd-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.fd-fields label{font-size:12px;color:var(--muted);font-weight:500;min-width:0}
+.fd-fields :is(input,select){display:block;font-size:13px;margin-top:5px;max-width:100%;color:var(--ink)}
+.fd-find [data-fd=times] :is(small,.actions){margin-top:12px}
+.fd-find .mini{min-height:38px;font-variant-numeric:tabular-nums}
+@media(prefers-reduced-motion:no-preference){
+ .fd .stack>section{animation:fd-intro .18s ease-out}
+ @keyframes fd-intro{from{transform:translateY(3px);opacity:.66}to{transform:none;opacity:1}}
+}
+@container(max-width:815px){
+ .fd-grid{grid-template-columns:minmax(0,1fr);gap:12px}
+ .fd-list{max-height:220px}
+ .fd-tabs{margin-bottom:10px}
+ .fd .panel:not(.fd-list){padding:16px}
+}
+@container(max-width:465px){
+ .fd .heading .actions{gap:6px}
+ .fd .heading input{max-width:165px}
+ .fd .heading .primary{flex:1 1 100%}
+ .fd-list{max-height:185px}
+ .fd-list button{gap:8px;padding:11px 7px}
+ .fd-tip{align-items:start;flex-direction:column}
+ .fd-fields{grid-template-columns:minmax(0,1fr)}
+ .fd-message .primary{width:100%}
+ .fd h2{font-size:17px}
+}

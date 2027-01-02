@@ -56,7 +56,7 @@ test('station routing preserves original patient portal, invitation and Flutter 
  }
  for(const s of ['?portal=1','?invite=synthetic','?doctor-invitation=x'])assert.deepEqual(route(s),['flutter_bootstrap.js']);
  assert.deepEqual(route('?station=local',true),['flutter_bootstrap.js']);
- for(const s of ['','?station=main','?station=join','?station=passports','?chair=1'])assert.deepEqual(route(s),['hub/qr.js','hub/ops.js','hub/model.js','hub/studies.js','hub/studios.js','hub/passports.js','hub/directory.js','hub/launcher.js','hub/renderer.js','hub/scene.js','hub/lab-qr.js','hub/chairs.js','hub/equipment.js','hub/care.js','hub/supply.js','hub/receipt-qr.js','hub/finance-reports.js','hub/taxes.js','hub/finance.js','hub/doctors.js','hub/hr.js','hub/floors.js','hub/layout-editor.js','hub/intake.js','hub/app.js']);
+ for(const s of ['','?station=main','?station=join','?station=passports','?chair=1'])assert.deepEqual(route(s),['hub/qr.js','hub/ops.js','hub/model.js','hub/studies.js','hub/studios.js','hub/passports.js','hub/directory.js','hub/launcher.js','hub/renderer.js','hub/scene.js','hub/lab-qr.js','hub/chairs.js','hub/equipment.js','hub/care.js','hub/supply.js','hub/receipt-qr.js','hub/finance-reports.js','hub/taxes.js','hub/finance.js','hub/doctors.js','hub/hr.js','hub/floors.js','hub/layout-editor.js','hub/intake.js','hub/frontdesk.js','hub/reporting.js','hub/handover.js','hub/desk-shift.js','hub/app.js']);
 });
 function ui(role,monitor){
  // Run the shipped controllers against an event fixture, without a browser.
@@ -91,6 +91,11 @@ function ui(role,monitor){
    mount(ctx,view){monitor.context=ctx;view.innerHTML='Embedded '+feature},unmount(){}
   };
  }
+ if(monitor?.desk){
+  w.OyudentFrontDesk={mount(ctx,view,state){monitor.front=ctx;view.innerHTML='Desk '+(state.visit||'today')}};
+  w.OyudentReporting={mount(ctx,view,state){monitor.report=ctx;view.innerHTML='Report '+(state.visit||'month')},
+    pending:()=>[1],record(ctx,v){monitor.draft={ctx,v}}};
+ }
  w.OyudentChairs={
   render(view,ctx,state){view.innerHTML=(state.openSecretary?'Secretary':'Chair map')+' '+ctx.clinic.doctors.length;state.openSecretary=false},
   dispose(){}
@@ -103,6 +108,10 @@ function ui(role,monitor){
    const responses={status:{setup:false},login:{role,branch:1,user:'Example'},
     state:{clinic,revision:1,branches:[{id:1,name:'Demo'}],events:[],doctorId:role==='doctor'?clinic.doctors[0].id:null}};
    const action=url.split('/').at(-1);
+   if(monitor?.desk){
+    responses.state.deskAvailability=[{dentist:'D',day:'2027-01-02',shift:[540,690],leave:null}];
+    if(role==='doctor'||role==='admin')responses.state.dentalSources=[{visit:1,id:2},{visit:21,id:1}];
+   }
    if(monitor){
     responses.state.equipmentAvailable=['admin','doctor','lab'].includes(role);
     if(monitor.services){
@@ -119,6 +128,7 @@ function ui(role,monitor){
      if(action==='overview')monitor.push('summary');
      responses.care={devices:[{plans:[{due:'due'},{due:'soon'}],issues:[{status:'open'}]}]};
      responses.supply={orders:[{status:'partial'},{status:'received'}],revision:2};
+     if(role==='reception')Object.assign(responses.supply,{stock:[{id:43,material:'Desk lot'}],usage:[{stock:43,delta:-3}]});
      if(action==='state'&&monitor.received){
       responses.state.revision=2;clinic.tables.stock=[{id:84,material:'New lot',quantity:12}];
      }
@@ -133,7 +143,7 @@ function ui(role,monitor){
   };
  }
  vm.createContext(w);
- for(const f of ['qr','ops','model','studies','studios','passports','directory','launcher','intake','app'])vm.runInContext(read(f),w,{filename:f+'.js'});
+ for(const f of ['qr','ops','model','studies','studios','passports','directory','launcher','intake','handover','app'])vm.runInContext(read(f),w,{filename:f+'.js'});
  const click=async(a,id='')=>nodes.desk.onclick({target:{closest:()=>({dataset:{do:a,id:String(id)},closest(){return null}})}});
  return {nodes,click,data,w,view:()=>nodes.workspace.innerHTML,listeners};
 }
@@ -145,9 +155,43 @@ async function signedIn(role,monitor){
  assert.ok(app.nodes.workspace,app.nodes.signinError.textContent);
  return app;
 }
+test('the front desk handles check-out, sources are clinician-only and reports are admin-only',async()=>{
+ for(const role of ['admin','reception','doctor','lab','billing','stock']){
+  const log=Object.assign([],{desk:true});
+  const {click,view,nodes}=await signedIn(role,log);
+  const isDesk=['admin','reception'].includes(role);
+  assert.equal(nodes.desk.innerHTML.includes('data-id="frontdesk"'),isDesk);
+  assert.equal(nodes.desk.innerHTML.includes('data-id="reporting"'),role==='admin');
+  if(role==='reception')assert.equal(view(),'Desk today');
+  await click('deskVisit',1);
+  if(isDesk){
+   assert.equal(view(),'Desk 1');
+   assert.equal(log.front.deskAvailability[0].shift[1],690);
+   assert.equal(typeof log.front.deskReport,role==='admin'?'function':'undefined');
+  }else assert.equal(log.front,undefined);
+  if(role==='admin')log.front.deskReport(1);else await click('reviewVisit',1);
+  assert.equal(view()==='Report 1',role==='admin');
+  await click('dentalDraft',1);
+  if(role==='doctor'){
+   assert.equal(log.draft.v.id,1);
+   assert.equal(log.draft.ctx.clinic.tables.tailan.length,1);
+   await assert.rejects(log.draft.ctx.commit('tailan',[{visit:7}]),/Refresh/);
+  }else assert.equal(log.draft,undefined);
+ }
+});
+test('only the administrator can append report classifications and census revisions',()=>{
+ const c=M.seed(true,instant);
+ for(const key of ['tailan','annualResources']){
+  const data={[key]:[{id:1}]};
+  const saved=M.apply(c,data,'admin');
+  assert.throws(()=>M.apply(saved,data,'admin'),/locked/);
+  for(const role of ['doctor','reception','lab','billing','stock'])
+   assert.throws(()=>M.apply(c,data,role,'D'),/Access/);
+ }
+});
 test('equipment opens inside Hospital with a shared session and authorized roles only',async()=>{
  for(const role of ['admin','doctor','lab','billing','stock','reception']){
-  const sent=[],allowed=['admin','doctor','lab'].includes(role);
+  const sent=[],allowed=['admin','lab'].includes(role);
   const {nodes,click,view}=await signedIn(role,sent);
   await new Promise(done=>setImmediate(done));
   assert.equal(view().includes('id="labStrip"'),allowed);
@@ -207,12 +251,90 @@ test('Finance replaces Collections in one dock slot for finance staff and admin 
   assert.equal(monitor.finance.financeTab,'collections');
  }
 });
+test('Smart Supply opens inside Front desk, preserves visit selection and avoids duplicate menus',async()=>{
+ for(const role of ['reception','admin']){
+  const log=Object.assign([],{desk:true,services:true});
+  const {nodes,click,view}=await signedIn(role,log);
+  await click('deskVisit',1);
+  assert.equal(view(),'Desk 1');
+  log.front.openSupply();
+  assert.equal(view(),'Embedded Supply');
+  const rail=nodes.desk.innerHTML;
+  assert.match(rail,/data-id="frontdesk"[^>]*aria-current="page"/);
+  assert.doesNotMatch(rail,/data-id="supply"|Patient flow/);
+  if(role==='reception')assert.doesNotMatch(rail,/data-id="operations"/);
+  const ctx=log.context,data=await ctx.supplyRequest();
+  if(role==='reception'){
+   assert.equal(data.stock[0].id,43);assert.equal(data.usage[0].delta,-3);
+   assert.equal(ctx.openStock,undefined);
+  }else assert.equal(typeof ctx.openStock,'function');
+  ctx.returnToDesk();assert.equal(view(),'Desk 1');
+  await assert.rejects(ctx.supplyRequest(),/Reopen/);
+ }
+});
+test('dentists see one schedule and direct lab cases with no inventory, machines or shift reports',async()=>{
+ const log=Object.assign([],{desk:true,services:true});
+ const {nodes,click,view}=await signedIn('doctor',log);
+ const rail=nodes.desk.innerHTML;
+ assert.match(rail,/data-id="operations" title="Lab cases"/);
+ assert.match(rail,/data-id="studios"/);
+ assert.equal((rail.match(/data-id="appointments"/g)||[]).length,1);
+ assert.doesNotMatch(rail,/data-id="(supply|care|equipment|deskShift|assistants)"/);
+ assert.doesNotMatch(view(),/labReading|labStrip|supplyCount|careCount/);
+ assert.doesNotMatch(rail,/data-id="(stockLedger|frontdesk)"|Patient flow|title="Operations"/);
+ await click('nav','operations');
+ assert.equal(nodes.ops.find('h2').children[0],'Lab handoffs');
+ assert.equal(nodes.ops.find('nav'),undefined);
+ for(const id of ['appointments','stock']){
+  await click('department',id);
+  assert.equal(nodes.ops.find('h2').children[0],'Lab handoffs');
+ }
+ await click('nav','appointments');
+ assert.match(view(),/data-id="week"/);
+ await click('chairView','week');
+ assert.equal(nodes.ops.find('nav'),undefined);
+ const all=n=>n?.children?[n,...n.children.flatMap(all)]:[];
+ const days=all(nodes.ops).filter(n=>n.className==='ops-cta weekday');
+ assert.equal(days.length,7);
+ const selected=days.find(b=>b['aria-pressed']==='false');
+ selected.click();
+ await click('chairView','agenda');
+ assert.ok(view().includes('id="date" value="'+selected.title+'"'));
+ const before=view();
+ for(const key of ['equipment','care','supply','stockLedger','deskShift','assistants']){
+  await click('nav',key);assert.equal(view(),before);
+ }
+ assert.deepEqual([...log],[]);
+ await click('nav','operations');
+ assert.equal(nodes.ops.find('h2').children[0],'Lab handoffs');
+});
+test('dentists have only their clinical destinations in both languages even with legacy host flags',async()=>{
+ const {workspace,dock}=require('../web/hub/launcher.js');
+ const tabs=['appointments','lab','stock'];
+ for(const mn of [true,false]){
+  const T=(en,mo)=>mn?mo:en,E=s=>s;
+  assert.deepEqual(workspace('doctor',true,tabs,T).departments,['lab']);
+  const service=workspace('doctor',true,tabs,T,true,true,true);
+  assert.deepEqual(service.departments,['lab']);
+  for(const width of [360,1600]){
+   const rail=dock(service,'appointments',width,{E,T},name=>name);
+   assert.doesNotMatch(rail,/data-id="(stockLedger|settings|equipment|care|assistants|deskShift|supply)"/);
+   assert.match(rail,/data-id="appointments"[^>]*aria-current="page"/);
+   assert.equal((rail.match(/aria-current="page"/g)||[]).length,1);
+  }
+ }
+ for(const role of ['doctor','admin','billing','lab','stock','reception']){
+  const {click,view}=await signedIn(role,Object.assign([],{desk:true,services:true,unlinked:true}));
+  const initial=view();await click('nav','stockLedger');assert.equal(view(),initial);
+  await click('chairView','week');assert.doesNotMatch(view(),/data-id="week"|id="ops"/);
+ }
+});
 test('equipment care and supply use role-filtered Hospital menus, machine focus and the current stock ledger',async()=>{
  for(const role of ['admin','doctor','lab','stock','reception','billing']){
   const monitor=Object.assign([],{services:true});
   const {nodes,click,view}=await signedIn(role,monitor);
   await new Promise(done=>setImmediate(done));
-  const care=['admin','lab','doctor'].includes(role),supply=['admin','stock','doctor'].includes(role);
+  const care=['admin','lab'].includes(role),supply=['admin','stock'].includes(role);
   for(const [page,allowed] of [['care',care],['supply',supply]]){
    assert.equal(nodes.desk.innerHTML.includes('data-id="'+page+'"'),allowed);
    assert.equal(view().includes('data-id="'+page+'"'),allowed);
@@ -277,7 +399,7 @@ test('compact dock keeps every destination accessible exactly once in either lan
   for(const width of [360,740,1090,1580]){
    const html=dock(model,'care',width,{T,E},name=>name);
    const ids=Array.from(html.matchAll(/data-do="nav" data-id="(\w+)"/g),a=>a[1]);
-   assert.deepEqual(ids.sort(),Object.keys(model.names).sort());
+   assert.deepEqual(ids.sort(),Object.keys(model.names).filter(k=>k!=='settings').sort());
    assert.equal(html.includes('id="dockExtra"'),width<1200);
    assert.equal(html.match(/aria-current="page"/g).length,1);
   }
@@ -285,16 +407,19 @@ test('compact dock keeps every destination accessible exactly once in either lan
 });
 test('each role gets one bottom dock, quick actions and permitted department routes',async()=>{
  const menu={
-  admin:'overview patients appointments studios passports operations assistants settings',
-  doctor:'overview patients appointments studios passports operations assistants settings',
-  reception:'overview patients appointments operations assistants settings',
-  stock:'overview operations settings',lab:'overview passports operations settings',billing:'overview patients operations settings'
+  admin:'overview patients appointments studios passports operations assistants',
+  doctor:'overview patients appointments studios passports operations',
+  reception:'overview patients appointments operations',
+  stock:'overview operations',lab:'overview passports operations',billing:'overview patients operations'
  };
- const departments={admin:'appointments workforce shifts billing stock lab',doctor:'appointments lab stock',
+ const departments={admin:'appointments workforce shifts billing stock lab',doctor:'lab',
   reception:'appointments',billing:'billing',lab:'lab',stock:'stock'};
  for(const [role,pages] of Object.entries(menu)){
   const {nodes,click,view,listeners}=await signedIn(role),rail=nodes.desk.innerHTML;
-  const links=Array.from(rail.matchAll(/data-do="nav" data-id="(\w+)"/g),a=>a[1]);
+  const [header,dock]=rail.split('<nav id="mainDock"');
+  assert.equal((header.match(/data-id="settings"/g)||[]).length,1);
+  assert.doesNotMatch(dock,/data-id="settings"/);
+  const links=Array.from(dock.matchAll(/data-do="nav" data-id="(\w+)"/g),a=>a[1]);
   assert.equal(links.join(' '),pages,role);
   assert.equal(rail.includes('data-do="find"'),pages.includes('patients'));
   assert.equal(rail.includes('data-do="classic"'),false);
@@ -316,7 +441,7 @@ test('each role gets one bottom dock, quick actions and permitted department rou
   await click('department',departments[role].split(' ').at(-1));
   assert.match(view(),/id="ops"/);assert.doesNotMatch(view(),/hospital-hero/);
   assert.equal(nodes.ops.find('h2').children[0],{
-   admin:'Lab handoffs',doctor:'Stock & reordering',billing:'Payments & installments',lab:'Lab handoffs',
+   admin:'Lab handoffs',doctor:'Lab handoffs',billing:'Payments & installments',lab:'Lab handoffs',
    stock:'Stock & reordering',reception:'Today’s patient flow'
   }[role]);
   if(['stock','lab','billing'].includes(role)){
@@ -351,11 +476,13 @@ test('demo dashboard, chart, files, billing, navigation, translation and treatme
  await click('start',2);assert.ok(M.decode(data.get(M.key)).visits[1].startedAt);
  await click('tooth',27);assert.match(view(),/FDI 27/);
  await click('finish',2);assert.equal(M.decode(data.get(M.key)).visits[1].stage,'finished');
- await click('tab','files');assert.match(view(),/Attach/);assert.match(view(),/Splint clearance/);
+ await click('tab','files');assert.match(view(),/Attach/);assert.match(view(),/Rim alignment/);
+ for(const tool of ['cad','splint','nightguard','alignment'])assert.equal((view().match(new RegExp('data-do="caseStudio" data-id="'+tool+'"','g'))||[]).length,1);
+ assert.doesNotMatch(view(),/data-do="caseStudio" data-id="(rim|arch|gap)"/);
  await click('tab','plans');assert.match(view(),/Record payment/);
- await click('nav','assistants');assert.match(view(),/HANDOVER|Shift handover/);
+ await click('nav','assistants');assert.match(view(),/Branch summary/);
  await click('nav','studios');assert.match(view(),/Smile AI/);
- await click('language');assert.match(view(),/Нумын хэмжилт/);
+ await click('language');assert.match(view(),/Хоршилтын хавтгай/);assert.match(view(),/Шөнийн капп/);
  await click('nav','settings');assert.match(view(),/1\.0\.1/);assert.ok(nodes.sync);
 });
 test('remote edits in the same demo cannot silently replace a stale chart, names are escaped',async()=>{

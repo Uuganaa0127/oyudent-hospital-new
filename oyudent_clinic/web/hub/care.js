@@ -29,7 +29,7 @@ let dispose;
 function unmount(){dispose?.();dispose=null}
 function mount(ctx,view){
  unmount();
- if(!['admin','lab','doctor'].includes(ctx.role))return;
+ if(!['admin','lab'].includes(ctx.role))return;
  const {E,T,mn}=ctx;
  const page=document.createElement('section');
  page.className='ec-page';

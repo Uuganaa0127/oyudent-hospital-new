@@ -41,22 +41,25 @@ class CareTests(HospitalFixture):
                 self.write('report', token, version=0)
         doctor, _ = self.joined_doctor()
         lab = self.user('lab')
-        self.assertTrue(self.state(doctor)['careAvailable'])
+        self.assertFalse(self.state(doctor)['careAvailable'])
         before = self.state()
         self.assertTrue(self.read(lab)['manage'])
-        self.assertFalse(self.read(doctor)['manage'])
         with self.denied(403):
-            self.write('plan', doctor, **self.settings)
+            self.read(doctor)
+        with self.denied(403):
+            self.write('plan', doctor, version=0, **self.settings)
         report = dict(title='Inspect door', priority='urgent', note='Distinct private maintenance note')
-        new = self.write('report', doctor, **report)
+        with self.denied(403):
+            self.write('report', doctor, version=0, **report)
+        new = self.write('report', lab, **report)
         issue = new['devices'][0]['issues'][0]
         self.assertEqual(issue['status'], 'open')
         with self.denied(409):
-            self.write('report', doctor, **report)
+            self.write('report', lab, **report)
         with self.denied(409):
             self.write('resolve', lab, version=0, id=issue['id'], note='Checked')
         with self.denied(403):
-            self.write('resolve', doctor, id=issue['id'], note='Checked')
+            self.write('resolve', doctor, version=new['version'], id=issue['id'], note='Checked')
         with self.denied(409):
             self.write('resolve', lab, device='printer', id=issue['id'], note='Checked')
         with self.denied(400):
@@ -65,7 +68,7 @@ class CareTests(HospitalFixture):
         with self.denied(409):
             self.write('resolve', lab, id=issue['id'], note='Again')
         equipment.shutdown(self.path)
-        saved = self.read(doctor)['devices'][0]
+        saved = self.read()['devices'][0]
         self.assertEqual(saved['issues'][0]['resolvedBy'], 'lab-1')
         self.assertEqual(saved['issues'][0]['resolution'], 'Checked')
         self.assertEqual([x['action'] for x in saved['history']], ['resolve', 'report'])

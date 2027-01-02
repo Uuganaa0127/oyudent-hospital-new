@@ -27,6 +27,12 @@ class PassportTests(HospitalFixture):
                    created='2020-02-01', due='2020-02-08', history=[])
         state['clinic']['tables'].setdefault('lab', []).append(row)
         for phase in ('Prescribed', 'In production', 'Received', 'Fitted'):
+            if phase=='Received':
+                row['history'].append(dict(stage='In production',actor='manager',at='2020-02-01T09:00:00Z',
+                                            qc='cleared',note='',lot=ISSUE['lot'],orderChecked=True,finishChecked=True))
+                self.save(state,branch=branch)
+                state=self.state(branch=branch)
+                row=state['clinic']['tables']['lab'][-1]
             row['stage'] = phase
             row['history'].append(dict(stage=phase, actor='manager', at='2020-02-01T09:00:00Z'))
             state['revision'] = self.save(state, branch=branch)['revision']

@@ -64,9 +64,25 @@ test('operations in Chromium • responsive English and Mongolian views, saves, 
   const [download]=await Promise.all([p.waitForEvent('download'),text('Order list · CSV').click()]);
   assert.match(download.suggestedFilename(),/^order-.*-14d\.csv$/);
   await tab(5);
-  await text('Mark In production').first().click();
+  await text('Start production').first().click();
   await submit.click();
-  assert.equal(await text('Mark Received').count(),1);
+  assert.equal(await text('Confirm receipt').count(),0);
+  assert.equal(await text('Sign QC').count(),1);
+  await text('Put on hold').click();
+  await p.locator('dialog input[name=note]').fill('Review test shade');
+  await submit.click();
+  assert.equal(await text('Confirm receipt').count(),0);
+  await text('Resolve hold').click();
+  await p.locator('dialog input[name=lot]').fill('DEMO-021');
+  await p.locator('dialog input[name=note]').fill('Corrected');
+  await p.locator('dialog input[name=orderChecked]').check();
+  await p.locator('dialog input[name=finishChecked]').check();
+  await submit.click();
+  await text('Confirm receipt').click();
+  await submit.click();
+  await text('Record fitting').click();
+  await submit.click();
+  assert.equal(await p.evaluate(()=>window.desk.clinic.tables.lab[0].stage),'Fitted');
   for(const mn of [false,true]){
     await p.evaluate(mn=>{document.body.dataset.theme=mn?'dark':'light';window.desk.mn=mn;window.renderDesk()},mn);
     for(const width of [1100,690,338]){

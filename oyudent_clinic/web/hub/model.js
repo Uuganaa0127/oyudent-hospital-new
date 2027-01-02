@@ -43,8 +43,8 @@ function collision(v,rows,c){
  return rows.some(r=>v.id!==r.id&&r.stage!=='cancelled'&&(v.patient===r.patient||v.dentist===r.dentist||(c&&sameRoom(c,v.dentist,r.dentist)))&&start<Date.parse(r.start)+r.minutes*60000&&Date.parse(r.start)<start+v.minutes*60000);
 }
 const permissions={
- admin:'patients visits entries history files plans employees staffing attendance leaveRequests lab stock usage invoices payments',
- doctor:'patients visits entries history files plans lab stock usage',reception:'patients visits',stock:'stock usage',lab:'lab',billing:'payments invoices'
+ admin:'patients visits entries history files plans employees staffing attendance leaveRequests lab stock usage invoices payments tailan annualResources',
+ doctor:'patients visits entries history files plans lab',reception:'patients visits',stock:'stock usage',lab:'lab',billing:'payments invoices'
 };
 function apply(c,changes,role,doctorId){
  const result={...c,tables:{...c.tables}};
@@ -56,7 +56,11 @@ function apply(c,changes,role,doctorId){
    if(!Number.isSafeInteger(row.id)||row.id<1||ids.has(row.id))throw Error('Invalid record identifier.');
    ids.add(row.id);
    const i=rows.findIndex(r=>r.id===row.id);
-   if(i>=0&&['entries','files','history','payments','usage','invoices'].includes(k))throw Error('Record is locked.');
+   if(i>=0&&['entries','files','history','payments','usage','invoices','tailan','annualResources'].includes(k))throw Error('Record is locked.');
+   if(k==='lab'){
+    if(role==='doctor'&&(row.dentist!==doctorId||i>=0&&previous[i].dentist!==doctorId))throw Error('Choose your own lab order.');
+    if(role==='lab'&&row.stage==='Fitted')throw Error('Only the clinical team can record fitting.');
+   }
    if(k==='visits'){
     if(role==='doctor'&&(i<0||row.dentist!==doctorId))throw Error('Choose your own checked-in appointment.');
     if((i<0||previous[i].missed&&row.stage==='booked')&&collision(row,rows,c))throw Error('This doctor, chair or patient already has an appointment at that time.');

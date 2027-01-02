@@ -106,6 +106,30 @@
 .ops-field:last-child:nth-child(odd) { grid-column:1/-1; }
 .ops-field :is(input,select) { width:100%;font-weight:400; }
 .ops-field input[type=checkbox] { width:20px;min-height:20px;accent-color:var(--op-accent); }
+.ops-desk .ops-cta.lab-metric {
+  display:grid;align-items:start;justify-content:stretch;text-align:left;
+  padding:15px 18px;background:var(--op-bg);border:1px solid var(--op-line);border-radius:16px;
+}
+.ops-desk .ops-cta.lab-metric[aria-pressed=true] { background:var(--op-mint);border-color:var(--op-accent); }
+.ops-desk .lab-metric b { font-size:clamp(21px,2.6cqi,27px); }
+.ops-case { border-top:1px solid var(--op-line);padding-bottom:12px;overflow-wrap:anywhere; }
+.ops-case.is-held { box-shadow:inset 4px 0 var(--op-warn); }
+.ops-case>.ops-row { border:0;padding-bottom:6px; }
+.ops-case>.ops-row>.ops-copy { flex-basis:200px; }
+.ops-case>.ops-row>.ops-copy>strong { font-size:15px; }
+.ops-case>.ops-row>.ops-copy>strong+strong { font-size:13px;font-weight:500; }
+.ops-case-history,.ops-hold-note { margin:4px 20px;font-size:13px; }
+.ops-case-history summary { cursor:pointer;color:var(--op-blue);font-weight:600;width:fit-content; }
+.ops-case-history ol { border-left:2px solid var(--op-line);margin:7px 0 0 4px;padding-left:16px; }
+.ops-case-history li { padding:5px 0;color:var(--op-muted);list-style:disc; }
+.ops-case-history li b { color:var(--op-ink); }
+.ops-case-history li span { display:block; }
+.ops-case-history p,.ops-hold-note { padding:9px 12px;border-radius:9px;background:var(--op-soft);white-space:pre-wrap; }
+.ops-case-history p { margin-top:7px; }
+.ops-hold-note { background:var(--op-sand);color:var(--op-warn);margin-bottom:10px; }
+.ops-qc-form { grid-template-columns:minmax(0,1fr); }
+.ops-qc-form .ops-inspect { grid-template-columns:22px minmax(0,1fr);align-items:center;gap:9px;cursor:pointer; }
+.ops-qc-form .ops-inspect input { grid-column:1;grid-row:1; }
 .ops-sheet .ops-error { color:var(--op-warn);background:var(--op-sand);padding:10px;border-radius:9px;overflow-wrap:anywhere; }
 @container desk (max-width:780px) {
   .ops-metrics { grid-template-columns:repeat(2,minmax(0,1fr));gap:9px; }

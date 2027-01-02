@@ -135,6 +135,82 @@ class FinanceTests(HospitalFixture):
             self.act('draft', 1, invoice=2, taxType='VAT_ABLE')
         self.assertEqual(self.read()['receipts'], [])
 
+    def test_branch_day_count_and_recheck_after_a_late_patient_payment(self):
+        self.seed_invoice(paid=False)
+        clerk = self.user('billing')
+        day = BILL['date']
+        bill = self.act('expense', 0, clerk, **BILL)['expenses'][0]
+        self.act('settle', 1, clerk, date=day, id=bill['id'], amount=8000, method='Bank transfer')
+        view = self.act('expense', 2, clerk, **dict(BILL, method='Cash', amount=7000, due=''))
+        self.assertEqual(view['expenses'][1]['balance'], 17000)
+        movements = view['movements'][day]
+        self.assertEqual(movements, {'Cash': dict(received=12000, spent=7000, entries=2),
+                                     'Bank transfer': dict(received=0, spent=8000, entries=1)})
+        actual = {'Cash': 55000, 'Card': 0, 'Bank transfer': -8000, 'Other': 0}
+        check = dict(date=day, opening=50000, actual=actual, previous=0, movements=movements)
+        first = self.act('reconcile', 3, clerk, **check)
+        record = first['counts'][0]
+        self.assertEqual(first['journal'], view['journal'])
+        self.assertEqual(first['version'], view['version'])
+        self.assertEqual(record['actor'], 'billing-1')
+        self.assertFalse(record['changed'])
+        self.assertFalse(any(record['difference'].values()))
+        with self.denied(409):
+            self.act('reconcile', 3, clerk, **check)
+        # A patient payment advances the clinical revision and leaves the
+        # finance event version untouched. Recheck the day's actual flows.
+        visit = self.state(clerk)
+        payments = visit['clinic']['tables']['payments']
+        payments.append(dict(payments[0], method='Card', id=2, amount=18000))
+        self.save(visit, clerk)
+        stale = self.read(clerk)
+        self.assertTrue(stale['counts'][0]['changed'])
+        self.assertEqual(stale['movements'][day]['Card']['received'], 18000)
+        check.update(previous=record['id'], note='Late collection', actual=dict(actual, Card=18000))
+        with self.denied(409):
+            self.act('reconcile', 3, clerk, **check)
+        check['movements'] = stale['movements'][day]
+        with self.denied(400):
+            self.act('reconcile', 3, clerk, **dict(check, note=''))
+        revision = self.act('reconcile', 3, clerk, **check)
+        self.assertEqual([c['changed'] for c in revision['counts']], [False, True])
+        self.assertEqual(revision['counts'][1]['actual'], actual)
+        self.assertEqual(revision['journal'], stale['journal'])
+        self.act('settle', 3, clerk, date=day, id=bill['id'], amount=17000, method='Cash')
+        final = self.read()
+        self.assertTrue(final['counts'][0]['changed'])
+        self.assertEqual(final['expenses'][1]['balance'], 0)
+        self.assertEqual(final['movements'][day]['Cash'], dict(entries=3, received=12000, spent=24000))
+        self.assertNotIn('Late collection', json.dumps(self.state()))
+        self.request('POST', 'branch', self.owner, dict(name='West'))
+        self.assertEqual(self.read(branch=2)['counts'], [])
+        self.assertEqual(self.read(branch=2)['movements'], {})
+        with self.denied(403):
+            self.act('reconcile', 0, clerk, branch=2, **check)
+        with self.denied(403):
+            self.act('reconcile', 4, self.user('reception'), **check)
+
+    def test_reconciliation_requires_whole_mnt_and_reasons_even_for_offsetting_errors(self):
+        actual = {'Cash': 4900, 'Card': 100, 'Bank transfer': 0, 'Other': 0}
+        count = dict(date=BILL['date'], previous=0, opening=5000, actual=actual, movements={})
+        with self.denied(400):
+            self.act('reconcile', 0, **count)
+        count['note'] = 'Check drawer and terminal'
+        for changes in (dict(date='9999-01-31'), dict(date='2020-02-30'), dict(opening=-1),
+                        dict(actual=dict(actual, Cash=-1)), dict(actual={'Cash': 1}),
+                        dict(actual=dict(actual, Card=True)), dict(actual=dict(actual, Card=1.5)),
+                        dict(note='  '), dict(note='x'*241), dict(actor='someone'), dict(difference={})):
+            with self.subTest(changes=changes), self.denied(400):
+                self.act('reconcile', 0, **dict(count, **changes))
+        self.assertEqual(self.read()['counts'], [])
+        result = self.act('reconcile', 0, **count)
+        self.assertEqual(result['counts'][0]['difference'], dict(actual, Cash=-100))
+        self.assertEqual(result['journal'], [])
+        self.assertEqual(result['expenses'], [])
+        self.assertEqual(result['receipts'], [])
+        self.assertEqual(self.read()['counts'], result['counts'])
+        self.assertNotIn('Check drawer', json.dumps(self.state()))
+
     def test_offline_receipt_builder_uses_only_the_settled_sale(self):
         self.seed_invoice()
         self.act('settings', 0, **MERCHANT)

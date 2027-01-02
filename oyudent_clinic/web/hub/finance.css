@@ -88,3 +88,40 @@
 .fn-guide summary {font-weight:650;cursor:pointer}
 .fn-guide ol {padding-inline-start:20px;margin-bottom:0;max-width:98ch}
 .fn-guide li+li {margin-top:8px}
+.fn-close header label{display:grid;gap:5px;color:var(--muted);font-size:12px;min-width:0}
+.fn-close header select,.fn-close header input{max-width:min(255px,100%);width:100%}
+.fn-close .actions{flex-wrap:wrap;min-width:0}
+.fn-opening,.fn-close-foot{display:grid;grid-template-columns:minmax(150px,215px) 1fr;gap:20px;align-items:center;margin:16px 0}
+.fn-close-foot{grid-template-columns:minmax(0,1fr) auto;align-items:end}
+.fn-close-foot button{min-height:43px}
+.fn-opening p,.fn-snapshot p{font-size:13px;line-height:1.55;color:var(--muted);overflow-wrap:anywhere}
+.fn-close form{display:block}
+.fn-tender{display:grid;grid-template-columns:1fr 1fr 1fr 1.1fr minmax(130px,1.3fr) 1fr;gap:14px;align-items:center;border-bottom:1px solid var(--line);font-size:14px;padding:10px 5px;text-align:right;overflow-wrap:anywhere}
+.fn-tender>:first-child{text-align:left}
+.fn-tender-head{color:var(--muted);background:var(--bg);font-size:12px;border-radius:8px 8px 0 0}
+.fn-tender output{display:inline-block;padding:6px;border-radius:7px;font-weight:650}
+.fn-tender input{text-align:right;min-width:0}
+.fn-tender input::-webkit-inner-spin-button{appearance:none}
+.fn-tender [data-expected]{color:var(--accent2)}
+.fn-close>small{display:block;margin-top:10px;line-height:1.5}
+.fn-snapshot{padding:14px 0;border-bottom:1px solid var(--line)}
+.fn-snapshot summary{cursor:pointer;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.fn-snapshot p,.fn-snapshot .hbtn{margin-top:12px}
+.fn-close .fn-error{margin-bottom:10px}
+@container (min-width:841px){
+ .fn-tender small{display:none}
+ .fn-close form .fn-tender label{font-size:0;line-height:0;gap:0}
+}
+@container (max-width:840px){
+ .fn-tender-head{display:none}
+ .fn-tender{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;text-align:left;padding:15px 0}
+ .fn-tender small{margin-bottom:4px}
+ .fn-tender output{padding-left:2px}
+ .fn-tender input{text-align:left}
+}
+@container (max-width:530px){
+ .fn-opening,.fn-close-foot{grid-template-columns:minmax(0,1fr);gap:10px}
+ .fn-close .actions,.fn-close header label,.fn-close header select,.fn-close header input{width:100%;max-width:none}
+ .fn-tender{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .fn-tender>:first-child,.fn-tender>:nth-child(4){grid-column:1/-1}
+}

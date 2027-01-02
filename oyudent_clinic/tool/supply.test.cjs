@@ -64,8 +64,8 @@ test('Forecast excludes expired stock, deducts outstanding balances and filters 
  h.click('clear');h.click('stock');assert.equal(h.stockVisits,1);assert.equal(h.calls,1);
 });
 
-test('Linked dentist requests only, with no privileged metadata even from a stale manager snapshot',async()=>{
- const h=fixture('doctor');await h.mount();h.click('tab','orders');
+test('Reception requests only, with no privileged metadata even from a stale manager snapshot',async()=>{
+ const h=fixture('reception');await h.mount();h.click('tab','orders');
  assert.doesNotMatch(h.list(),/Supplier|data-sp="receive"/);
  h.click('receive',7);assert.equal(h.dialog,undefined);
  h.click('details',7);assert.doesNotMatch(h.dialog.content,/Supplier|Admin note|Clerk|cancel|User/);h.dialog.close();
@@ -73,9 +73,24 @@ test('Linked dentist requests only, with no privileged metadata even from a stal
  await assert.rejects(h.dialog.save({material:'GLOVES',unit:'box',quantity:'5'}),/open order/);
  await h.dialog.save({material:'Resin',unit:'ml',quantity:'50',note:''});
  assert.deepEqual(h.posts,[{action:'request',version:4,material:'Resin',unit:'ml',quantity:50,note:''}]);
- for(const role of ['doctor','lab','reception']){
-  const denied=fixture(role);denied.ctx.doctorId=null;await denied.mount();assert.equal(denied.calls,0);
+ for(const role of ['doctor','lab','billing']){
+  const denied=fixture(role);await denied.mount();assert.equal(denied.calls,0);
  }
+});
+
+test('Reception requests materials and returns to the desk without ledger or order controls',async()=>{
+ const h=fixture('reception');let returned=0;
+ h.ctx.returnToDesk=()=>returned++;
+ await h.mount();
+ assert.match(h.pane.innerHTML,/Back to Front desk/);
+ assert.doesNotMatch(h.pane.innerHTML,/data-sp="stock"/);
+ h.click('stock');assert.equal(h.stockVisits,0);
+ h.click('tab','orders');
+ assert.doesNotMatch(h.list(),/Supplier|data-sp="(order|receive|approve|cancel)"/);
+ h.click('request');
+ await h.dialog.save({material:'Resin',unit:'ml',quantity:'50',note:''});
+ assert.deepEqual(h.posts,[{action:'request',version:4,material:'Resin',unit:'ml',quantity:50,note:''}]);
+ h.click('desk');assert.equal(returned,1);
 });
 
 test('Approvals are admin only, stock records orders and receipts against the latest version',async()=>{

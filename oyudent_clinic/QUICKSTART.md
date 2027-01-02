@@ -2,6 +2,34 @@
 
 Use version 1.0.1 on the main PC and all workstations. Close the old test app and back up its profile before switching. Extract to a fresh directory. Existing test workspaces use the same storage location.
 
+## Dentist and reception testing
+
+Run **Start-Dentist-Test.cmd** on Windows to open Dental studios as a sample dentist. On Mac choose **Dentist sample** in the integrated launcher. The dentist dock contains Home, All patients, Schedule, Dental studios, Passports and Lab cases. Settings is in the top-right corner for every role. Equipment, Equipment Care, stock, Smart Supply and shift reports are outside the dentist workspace.
+
+Switch to **Reception → Front desk → Shift handover**. Check waiting and active visits, upcoming bookings, completed cases by dentist, missed visits and cancellations. The list covers today and tomorrow on the clinic host. Add an optional desk instruction without clinical notes or private contact details. Review the branch, then confirm **Send to next shift**. The report stays in this branch for Reception and administrators. It does not send an email or phone message.
+
+The incoming receptionist opens the same button, checks Recent handovers and selects **Confirm received**. A count on Front desk flags reports waiting for confirmation. The 12 newest reports are accessible here. Saved snapshots do not change as bookings move. Check the current schedule before acting on a report.
+
+## Lab, Finance and HR shift review
+
+Run **Start-Operations-Test.cmd** for a fictional administrator shift. Open **More → Branch summary** to return. Select a row to review its records. Each role sees its permitted work in the current branch. The CSV contains counts, check status, date and branch number. Do not add the rows together, as an overdue case can also be on hold. Refresh before handing over. If a service fails to load or the date or revision differs, the app suppresses export until the records agree.
+
+1. **Laboratory → Lab cases** opens the case queue. Check the prescription, tooth numbers, requested shade and deadline. Choose **Put on hold** to record an issue. **Resolve hold** requires a correction note, the lot and two manual checks. **Sign QC** records a technician or administrator review before new receipt transitions, including work already in production. Update any older workstation before it attempts to sign a job. Existing received jobs keep their history. A technician cannot record a clinical fitting. Use **Passport** on a received case and check that its material lot matches the signed lot. QC does not inspect a physical restoration automatically.
+2. **Finance → Reports** opens the collection and supplier queues. Use **Day close** to enter opening cash and independent totals. Cash includes the opening float. Other methods use receipts less settled expenses. Enter zero for unused methods. Explain differences before saving. A second count requires a reason and preserves the first. Later changes to the recorded totals or number of movements flag a recheck. This is a reconciliation log. It does not post adjustments, lock the books, move money or issue a tax receipt.
+3. **HR → Staff** lists actions for contracts, attendance, leave and pay. Open **Leave** to inspect requests, annual balances and affected appointments. Schedule changes remain separate. **Doctor shifts** and **Time log** handle doctors and other employees respectively. **Payroll** separates drafts, approved amounts awaiting payment and completed records. Review changes to rates, hours and leave before approval and payment. A blocked draft requires correction and a fresh review. Never record a real payment before verifying the transfer. Payroll deductions are manual and the register does not post to Finance.
+
+All figures in a fresh sample are fictional. Keep patient and staff data out of the sample. Do not share private codes or payslip files.
+
+## Front desk and health reports
+
+Run **Start-Desk-Test.cmd** to open a fictional check-out with a dentist's draft. The sample has its own storage and cannot submit to the government. Use the role button at the top to switch staff accounts.
+
+1. **Front desk** opens for reception and is available to an administrator. Select a patient in the queue. Review the next action, edit the suggested message and copy it only after checking the patient and appointment. Messages stay on the workstation until staff choose to share them.
+2. For a completed or missed visit, check any existing future appointment first. If another visit is requested or recommended by the dentist, use **Find a time**. Select the service, date and dentist, then confirm the proposed time in the booking form. Reception receives scheduling windows for the next 31 days. Verify unconfirmed hours with the dentist.
+3. When the clinician finishes a visit, its chart and date appear in the reporting queue. A linked dentist can prepare an **ЭММ-18** draft from their own completed visit. Missing information can be added later. Closing the draft keeps the visit in the queue.
+4. In the administrator's **Front desk**, select **Review report → Review**. Verify the clinician's source and missing details, then select **Save classification**. The sample intentionally leaves one answer unknown. Use **Print visit** for a confidential working copy. Use **Health reports** for the monthly or annual totals, year-end resource review, print preview and aggregate CSV. Corrections retain prior versions.
+5. Follow the assigned official forms, signature requirements and approved reporting system. No messages or health reports are transmitted automatically. See **TAILAN.md** for the scope of the working drafts.
+
 ## Clinic and lab floor plans
 
 Run **Start-3D-Test.cmd** from the extracted Windows folder to open the sample chair map. It keeps fictional data in a separate local profile beside the app. Use the regular Hospital launcher for a shared clinic. Only administrators can change a branch layout.
@@ -59,7 +87,7 @@ Use the bottom bar to switch between departments. On narrower windows, **More** 
 
 As Administrator, go to **Equipment → Add equipment**. Enter a unique name and select a mill, printer, furnace or other equipment. Choose **Simulation** to test a cycle, or **Read-only file** for a machine that exports compatible status data. Give each machine its own local file on the host. Then open **Equipment Care**, choose the new machine and add a maintenance plan. Add a new record for a replacement machine so that earlier cycles and service logs stay with the original.
 
-Minimize Hospital to keep monitoring. Closing the main host stops monitoring and alerts. Lab staff can run simulations, linked dentists have read-only access, and administrators configure sources and alerts.
+Minimize Hospital to keep monitoring. Closing the main host stops monitoring and alerts. Lab staff can run simulations. Administrators configure sources and alerts.
 
 Each device starts in simulation. For actual readings, an administrator can select a local JSON export on the host computer. See docs/machine-example.json for the format. The exporter must provide a unique run ID and a current timestamp with a time zone. Readings older than 90 seconds are unavailable. Never put patient details in equipment names, files or job IDs. A vendor adapter is required if the machine does not export this format.
 
@@ -76,15 +104,15 @@ The main Hospital database and the per-branch equipment folder are separate on d
 
 ### Equipment Care
 
-Open **Equipment Care** from the bottom bar or the selected machine. Administrators and lab staff can set maintenance intervals in days, completed cycles or both. Use the equipment manufacturer's schedule. Recording completed service restarts the interval. Linked dentists can also report issues. Keep patient details out of all equipment records.
+Open **Equipment Care** from the bottom bar or the selected machine. Administrators and lab staff can set maintenance intervals in days, completed cycles or both. Use the equipment manufacturer's schedule. Recording completed service restarts the interval. Keep patient details out of all equipment records.
 
 Care records follow the branch, machine slot and source mode. File monitoring uses the completed jobs observed by the monitor. It cannot infer cycles that happened before monitoring began. Simulated cycles and plans stay separate from file readings. If you replace a physical machine in the same slot, review the existing history and create new plans for the replacement. Back up the equipment folder together with the Hospital database to retain cycle counts.
 
 ### Smart Supply
 
-Open **Smart Supply** to review usable lots, expiration dates and suggested quantities. The forecast uses the previous 28 days of recorded consumption, the selected planning period and minimum stock. Open requests and unreceived quantities are shown separately from stock on hand. Use the stock lots view to record consumption or corrections.
+Reception and administrators open **Front desk → Smart Supply**. Inventory staff open **Smart Supply** directly from the menu. Review usable lots, expiration dates and suggested quantities. The forecast uses the previous 28 days of recorded consumption, the selected planning period and minimum stock. Open requests and unreceived quantities are shown separately from stock on hand. Staff with stock ledger access can record consumption or corrections in the stock lots view.
 
-Linked dentists, inventory staff and administrators can request supplies. An administrator approves the request. Inventory staff or administrators then record the supplier and expected arrival. This records a purchase arranged outside Hospital. Hospital never sends a purchase order or payment. For each delivery, enter the received quantity, lot and expiry. A partial receipt keeps the balance open. Each receipt updates the same inventory and movement history used by Operations.
+Reception, linked dentists, inventory staff and administrators can request supplies. An administrator approves the request. Inventory staff or administrators then record the supplier and expected arrival. This records a purchase arranged outside Hospital. Hospital never sends a purchase order or payment. For each delivery, enter the received quantity, lot and expiry. A partial receipt keeps the balance open. Each receipt updates the same inventory and movement history used by Operations.
 
 In a fresh **Try sample clinic** workspace, review the overdue mill plan, a printer issue and the pending glove request. Older samples keep their existing records.
 
@@ -130,9 +158,11 @@ The local UI uses loopback ports 8791 and 8795. Close other previews before star
 - **Smile AI** offers a built-in example. Try Natural, Oval and Square, position the overlay, adjust the shade and slide between views. **AI camera & photos** uses local facial landmarks where possible. Review the patient, chart and case before attaching a comparison. Camera permissions and photo consent are separate.
 - **Receive from phone** requires a signed-in clinician or administrator and a running main server. Connect to the same clinic Wi-Fi. Open the exact HTTPS address shown on the workstation in the phone browser. Verify the local certificate and IP with the administrator. Stop if the certificate cannot be verified. Enter the eight-digit code within three minutes. Take or select one sample image. Check and accept it on the workstation. Use **Save to chart** separately after review. Direct phone imports use image-based positioning with manual adjustment. See docs/SMILE.md.
 - **HandCue** supports previous tooth, flag and next tooth in a reference chart. Withdraw the hand between gestures. Review the list before copying. Motion zones do not identify instruments or generate clinical notes.
-- **Auto Splint** includes the CAD 0.4.1 teaching arch. Inspect the scan, insertion direction, border, shell and contacts. In Shell or Occlusion choose **Preview adjustments**, compare **Before**, **After** and **Cuts**, then **Discard** or **Apply changes**. Use **Review → Find areas** to focus on thin walls and sampled gap shortfalls. Save before leaving the studio. Read docs/AUTO-SPLINT.md for the checks and their limits.
+- In **Dentist → Dental studios**, choose **Oyudent CAD** for a manual restoration. Pick a restoration, select the tooth or teeth, then choose the working scan or a study example. Continue through insertion, margin, anatomy, sculpting and contact review.
+- **Rim alignment** groups three tools. **Photo alignment** compares a rim with facial reference lines. **Arch measurements** lets you pick two points on one STL and inspect a section. **Splint clearance** maps gaps along an axis between two STLs in the same recorded bite. It cannot confirm the fit or thickness of an appliance.
+- **Auto Splint** starts with an editable flat-plane shell. **Night Guard** starts with a contoured shell. Each has an upper and lower synthetic example. These are practice profiles and are unvalidated for fabrication or wear. Inspect the scan, insertion direction, border, shell and contacts. In Shell or Occlusion choose **Preview adjustments**, compare **Before**, **After** and **Cuts**, then **Discard** or **Apply changes**. Use **Review → Find areas** to focus on thin walls and sampled gap shortfalls. Save before leaving the studio. Read docs/AUTO-SPLINT.md for the checks and their limits.
 - **Oyudent Ortho** includes the 0.6.0 DenCT teaching case with precomputed candidate layers. Try CBCT, Align and Ortho. The external neural segmentation runtime is excluded. The CAD and Ortho reference guides also describe their standalone editions.
-- In **Patient records**, attach practice scans to a case. Select Auto Splint for STL, PLY or OBJ and choose the working arch. Select Oyudent Ortho for CBCT or STL. Confirm the correct case. Export and review 3D results separately. They do not automatically change the clinical chart.
+- In **Patient records**, attach practice scans to a case. Choose Oyudent CAD, Auto Splint or Night Guard for STL, PLY or OBJ. A linked case uses the attached scans. Verify the working arch and millimetre scale. With two scans, switching arches swaps the actual meshes. Select Oyudent Ortho for CBCT or STL. Confirm the correct case. Export and review 3D results separately. They do not automatically change the clinical chart.
 
 ## Reports and project changes
 

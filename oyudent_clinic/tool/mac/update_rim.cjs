@@ -132,6 +132,7 @@ function update({base=source,overlay="overlay",out,verify=false}) {
   for(const script of P.scripts){
     files.set(P.resources+"server/"+script,fs.readFileSync(path.resolve(__dirname,"../../server",script)));
   }
+  for(const [name,file] of P.extras)files.set(P.resources+'server/'+name,fs.readFileSync(file));
   for(const guide of ['HOSPITAL-1.md','RIM-ALIGNMENT.md','OPERATIONS.md','PRECISION.md','MAC-INTEGRATED.md']){
     files.set(P.resources+'docs/'+guide,fs.readFileSync(path.resolve(__dirname,'../../',guide)));
   }

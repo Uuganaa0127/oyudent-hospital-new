@@ -1,9 +1,12 @@
 """Independent ZIP, plist, dual Mach-O and synthetic local API checks."""
 import hashlib
+from datetime import date, timedelta
+from http.client import HTTPConnection
 import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import struct
 import subprocess
 import sys
@@ -13,11 +16,76 @@ import zipfile
 BASE = "Oyudent Hospital.app/Contents/"
 RES = BASE + "Resources/"
 SOURCE = Path(__file__).resolve().parents[2]
+EQUIPMENT = SOURCE.parent/'equipment-monitor'
+EXTRA = {
+    'tour.py': SOURCE/'tool/mac/dentist_sample.py',
+    'passport_demo.py': SOURCE/'tool/passport_demo.py',
+    'monitor.py': EQUIPMENT/'monitor.py',
+    'telegram_alerts.py': EQUIPMENT/'telegram_alerts.py',
+    **{'equipment-assets/'+name: EQUIPMENT/name for name in (
+        'phone.html','phone.js','monitor.css','brand.svg','Inter-400.ttf','Inter-500.ttf',
+        'Inter-600.ttf','Inter-700.ttf','Inter-OFL.txt')}}
 
 
 def check(ok, detail):
     if not ok:
         raise ValueError(detail)
+
+
+def sample_test(root):
+    """Use the isolated native launcher's Python mode and the actual packaged services."""
+    child = subprocess.Popen([sys.executable, '-I', '-B', '-u', root/'server/desktop_app.py', 'tour'],
+                             cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             env={**os.environ, 'LOCALAPPDATA':str(root/'support')})
+    try:
+        greeting = re.fullmatch(rb'READY TOUR ([0-9]{4,5}) ([A-Za-z0-9_-]{43})', child.stdout.readline().strip())
+        check(greeting, "The packaged dentist sample failed to start.")
+        port = int(greeting[1])
+        def call(path, token=None, user=None, code=200):
+            client = HTTPConnection('127.0.0.1', port, timeout=10)
+            headers = {'Origin':f'http://127.0.0.1:{port}', 'Content-Type':'application/json'}
+            if token:
+                headers.update({'Authorization':'Bearer '+token, 'X-Oyudent-Branch':'1'})
+            try:
+                data = json.dumps({'user':user, 'password':greeting[2].decode()}) if user else None
+                client.request('POST' if user else 'GET', path, data, headers)
+                res = client.getresponse()
+                check(res.status == code, f'{path} returned {res.status}, expected {code}.')
+                return json.loads(res.read()) if path.startswith('/api/') and code == 200 else res.read()
+            finally:
+                client.close()
+        check(b'hub/start.js' in call('/?station=tour'), 'Missing dentist sample web shell.')
+        doctor = call('/api/login', user='dentist')['token']
+        state = call('/api/state', doctor)
+        check(state['doctorId'] and not state['equipmentAvailable'] and not state['careAvailable'],
+              'Dentist equipment access must remain disabled.')
+        for endpoint in ('equipment', 'care', 'supply', 'shift-handover', 'finance', 'hr'):
+            call('/api/'+endpoint, doctor, code=403)
+        reception = call('/api/login', user='reception')['token']
+        desk = call('/api/shift-handover', reception)
+        tomorrow = (date.fromisoformat(desk['today']) + timedelta(days=1)).isoformat()
+        check(any(v['start'].startswith(tomorrow) and v['status']=='booked' and v['service']=='Consultation'
+                  for v in desk['visits']), 'Missing next-day consultation.')
+        if desk['now'][11:13] >= '09':
+            check(any(v['start'].startswith(desk['today']) and v['status']=='finished'
+                      for v in desk['visits']), 'Missing completed morning visit.')
+        print('Two-day reception sample checked for', desk['today'], 'and', tomorrow)
+        check('orders' in call('/api/supply', reception), 'Missing reception supply access.')
+        lab = call('/api/login', user='lab')['token']
+        check(call('/api/equipment', lab)['devices'], 'Missing laboratory sample devices.')
+        admin = call('/api/login', user='preview')['token']
+        check(call('/api/hr', admin)['employees'], 'Missing HR sample.')
+        check(call('/api/finance', admin)['expenses'], 'Missing Finance sample.')
+        print('Packaged dentist sample, restricted routes, front desk, lab, HR and Finance passed.')
+    finally:
+        child.stdin.close()
+        try:
+            check(child.wait(timeout=20) == 0, 'Sample process failed.')
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.wait()
+            raise
+        child.stdout.close()
 
 
 def verify(file, pairing=False):
@@ -60,10 +128,21 @@ def verify(file, pairing=False):
             if key.startswith('Resources/server/'):
                 script = key[len('Resources/server/'):]
                 # Never execute arbitrary code from an unverified archive.
-                check(Path(script).name == script and raw == (SOURCE/'server'/script).read_bytes(),
+                source = EXTRA.get(script)
+                if source is None:
+                    check(Path(script).name == script and script.endswith(('.py','.html')) and
+                          not script.startswith('test_'), 'Unknown helper file.')
+                    source = SOURCE/'server'/script
+                check(raw == source.read_bytes(),
                       'Server file differs from the local source')
-                (root/'server').mkdir(exist_ok=True)
+                (root/'server'/script).parent.mkdir(parents=True,exist_ok=True)
                 (root/'server'/script).write_bytes(raw)
+        for source in (SOURCE/'web/hub').iterdir():
+            if source.suffix in ('.js','.css','.png'):
+                check(z.read(RES+'web/hub/'+source.name) == source.read_bytes(),
+                      'Stale desktop resource '+source.name)
+        check(z.read(RES+'web/assets/assets/studios/splint.html') ==
+              (SOURCE/'assets/studios/splint.html').read_bytes(), 'Stale CAD editor')
         for item in ('index.html', 'main.dart.js', 'assets/assets/studios/splint.html',
                      'assets/assets/studios/ortho.html'):
             asset = root/'web'/item
@@ -71,6 +150,7 @@ def verify(file, pairing=False):
             asset.write_bytes(z.read(RES+'web/'+item))
         subprocess.run([sys.executable, '-I', '-B', '-u', root/'server'/'desktop_app.py', '--check'],
                        check=True, timeout=35, env={**os.environ,'LOCALAPPDATA':str(root/'support')})
+        sample_test(root)
         if pairing:
             subprocess.run([sys.executable, '-I', '-B', Path(__file__).with_name('check_pairing.py'),
                             root/'server'], check=True, timeout=45,

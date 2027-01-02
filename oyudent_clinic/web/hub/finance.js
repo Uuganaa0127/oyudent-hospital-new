@@ -9,6 +9,7 @@ const art={
  collections:'M4 6h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2ZM2 11h20M6 16h4',
  expenses:'M5 3h14v18l-3-2-4 2-4-2-3 2ZM9 8h6m-6 5h4',
  journal:'M4 3h16v18H4ZM8 3v18M12 8h4m-4 4h4m-4 4h2',
+ reconcile:'M5 5h14v16H5zM9 3v4m6-4v4M5 10h14M9 15l2 2 4-4',
  receipts:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14v3h3v4m4-7v7m-7 0h.1',
  taxes:'M5 19 19 5M8 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0M20 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0',
  setup:'M3 7h4m5 0h9M3 17h10m5 0h3M12 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0',
@@ -27,8 +28,8 @@ function day(value){
  const d=new Date(value);
  return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
 }
-let dispose;
-function unmount(){dispose?.();dispose=null}
+let dispose,hasEdits;
+function unmount(){dispose?.();dispose=null;hasEdits=null}
 function mount(ctx,root){
  unmount();
  const admin=ctx.role==='admin',demo=!!ctx.tour;
@@ -36,10 +37,12 @@ function mount(ctx,root){
  const pane=document.createElement('section');pane.className='fn-desk';root.replaceChildren(pane);
  if(!admin&&ctx.role!=='billing'){pane.textContent=t('Finance access required.','Санхүүгийн эрх шаардлагатай.');return}
  let active=true,busy=false,state,dialog,month,filter='all',tab='reports',dirty=false;
+ let closeDay,dueOnly=false;
  const alive=()=>active&&pane.isConnected;
- const titles={reports:t('Reports','Тайлан'),collections:t('Collections','Авлага'),expenses:t('Expenses','Зардал'),journal:t('Journal','Журнал'),receipts:'eBarimt',taxes:t('Taxes','Татвар')};
+ const titles={reports:t('Reports','Тайлан'),collections:t('Collections','Авлага'),expenses:t('Expenses','Зардал'),reconcile:t('Day close','Өдрийн хаалт'),journal:t('Journal','Журнал'),receipts:'eBarimt',taxes:t('Taxes','Татвар')};
  if(admin)titles.setup=t('Setup','Тохиргоо');
  if(Object.hasOwn(titles,ctx.financeTab))tab=ctx.financeTab;
+ if(tab==='expenses')filter='due';
  const labels={
   expense:t('New expense','Зардал нэмэх'),settle:t('Record payment','Төлөлт бүртгэх'),draft:t('Prepare receipt','Ноорог үүсгэх'),
   queue:t('Queue receipt','Дараалалд оруулах'),send:t('Send to POS','POS руу илгээх'),cancel:t('Cancel draft','Ноорог цуцлах'),settings:t('Save settings','Хадгалах')
@@ -65,14 +68,23 @@ function mount(ctx,root){
  }
  function close(){dialog?.close();dialog?.remove();dialog=null}
  dispose=()=>{active=false;close();pane.remove();state=null};
+ hasEdits=()=>alive()&&dirty;
+ const discard=async()=>!dirty||await (global.oyudentConfirm||global.confirm.bind(global))(t('Discard unsaved changes?','Хадгалаагүй өөрчлөлтийг орхих уу?'),ctx.mn);
  function render(){
   if(!alive())return;
   dirty=false;
   pane.querySelectorAll('.fn-tabs button').forEach(b=>{if(b.dataset.fn===tab)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
   host.replaceChildren();
-  if(tab==='reports')global.HospitalFinanceReports.render(host,{...state,t,month,onMonth:value=>{month=value}});
-  if(tab==='collections')ctx.renderCollections(host);
+  if(tab==='reports')global.HospitalFinanceReports.render(host,{...state,t,month,onMonth:value=>{month=value},onTask:key=>{
+   if(busy||!alive())return;
+   dueOnly=key==='collections';
+   if(key==='expenses')filter='due';
+   if(key==='reconcile')closeDay=state.today;
+   tab=key;notify();render();
+  }});
+  if(tab==='collections')ctx.renderCollections(host,dueOnly);
   if(tab==='expenses')expenses();
+  if(tab==='reconcile')dayClose();
   if(tab==='journal')journal();
   if(tab==='receipts')receipts();
   if(tab==='taxes')ctx.renderTaxes(host,state);
@@ -126,14 +138,116 @@ function mount(ctx,root){
   }finally{if(alive()){form.inert=false;loading(false)}}
  }
  function expenses(){
-  const rows=state.expenses,open=rows.filter(r=>r.balance>0),late=open.filter(r=>r.due&&r.due<state.today);
-  const shown=filter==='open'?open:filter==='late'?late:rows;
-  const choices=[['all',t('All','Бүгд'),rows],['open',t('Unpaid','Өглөг'),open],['late',t('Overdue','Хэтэрсэн'),late]];
+  const rows=state.expenses,open=rows.filter(r=>r.balance>0).sort((a,b)=>a.due.localeCompare(b.due)||a.id-b.id);
+  const due=open.filter(r=>r.due&&r.due<=state.today),late=due.filter(r=>r.due<state.today);
+  const shown=({open,due,late})[filter]||rows;
+  const choices=[['all',t('All','Бүгд'),rows],['open',t('Unpaid','Өглөг'),open],['due',t('Due now','Төлөх хугацаа болсон'),due],['late',t('Overdue','Хэтэрсэн'),late]];
   host.innerHTML='<section class="fn-box"><header class="hrow"><div><small>'+t('Supplier balance','Нийлүүлэгчид төлөх')+'</small><h2>'+amount(total(open,'balance'))+'</h2></div>'+button('expense',labels.expense,true,'add')+'</header>'+
    '<div class="fn-filter">'+choices.map(([key,title,list])=>'<button type="button" data-fn="filter-'+key+'" aria-pressed="'+(key===filter)+'">'+title+' · '+list.length+'</button>').join('')+'</div>'+
-   (shown.map(r=>'<article class="fn-entry"><div><b>'+E(r.category)+'</b><small>'+E(r.supplier||r.description||'#'+r.id)+'</small></div><div>'+E(r.date)+'<small>'+E(r.due?t('Due ','Хугацаа ')+r.due:method(r.method))+'</small></div>'+
+   (filter!=='all'?hint(t('Selected balance · ','Сонгосон үлдэгдэл · ')+amount(total(shown,'balance'))):'')+
+   (shown.map(r=>'<article class="fn-entry"><div><b>#'+E(r.id)+' · '+E(r.category)+'</b><small>'+E(r.supplier||r.description)+'</small></div><div>'+E(r.date)+'<small>'+E(r.due?t('Due ','Хугацаа ')+r.due:method(r.method))+'</small></div>'+
     '<div><b>'+amount(r.amount)+'</b><small>'+t('Paid ','Төлсөн ')+amount(r.paid)+'</small></div><div>'+badge(r.balance?amount(r.balance):t('Paid','Төлсөн'),!!r.balance&&r.due<state.today)+'</div>'+
     '<div>'+button('detail-'+r.id,r.balance?t('Pay','Төлөх'):t('Details','Дэлгэрэнгүй'))+'</div></article>').join('')||hint(t('No expenses in this view.','Энэ хэсэгт зардал алга.')))+'</section>';
+ }
+ function dayClose(){
+  if(!state.movements||!state.counts){
+   host.innerHTML=hint(t('Update the Hospital host to enable day close.','Өдрийн хаалтыг ашиглахын тулд үндсэн серверийг шинэчилнэ үү.'),true);
+   return;
+  }
+  const {reconcile,closeStatus,closeCsv}=global.HospitalFinanceReports;
+  const labels={open:t('Uncounted','Тулгаагүй'),matched:t('Matched','Таарсан'),changed:t('Recheck · postings changed','Гүйлгээ өөрчлөгдсөн · дахин тулга'),variance:t('Difference','Зөрүүтэй')};
+  const tag=row=>{
+   const key=closeStatus(row);
+   return badge(labels[key],key==='changed'||key==='variance');
+  };
+  closeDay=closeDay&&closeDay<=state.today?closeDay:state.today;
+  const movements=state.movements[closeDay]||{};
+  const history=state.counts.filter(r=>r.date===closeDay),latest=history[0];
+  const sum=Object.values(movements).reduce((n,r)=>n+r.entries,0);
+  const index=new Map();
+  for(const r of state.counts)if(!index.has(r.date))index.set(r.date,r);
+  const dates=[...new Set([closeDay,state.today,...index.keys(),...Object.keys(state.movements)])].filter(d=>d<=state.today).sort().reverse();
+  const urgent=new Set(dates.filter(d=>['changed','variance'].includes(closeStatus(index.get(d)))));
+  const choices=[...urgent,...dates.filter(d=>!urgent.has(d))];
+  const signed=n=>n===null?'—':(n>0?'+':'')+amount(n);
+  const countInput='type="number" step="1" max="999999999999" required placeholder="₮" autocomplete="off"';
+  const header=[t('Method','Хэлбэр'),t('In','Орлого'),t('Out','Зарлага'),t('Expected','Тооцоолсон'),t('Actual · MNT','Бодит · ₮'),t('Difference','Зөрүү')];
+  const revision=latest?t('Save revised count','Дахин тулгаж хадгалах'):t('Save count','Хадгалах');
+  const historyRows=history.map((r,i)=>{
+   const lines=reconcile(r.movements,r.opening,r.actual);
+   return '<details class="fn-snapshot"'+(!i?' open':'')+'><summary>#'+E(r.id)+' · '+E(r.actor)+' · '+E(new Date(r.at).toLocaleString())+' '+tag(r)+'</summary>'+
+    '<p>'+t('Opening cash','Эхний бэлэн мөнгө')+' · '+amount(r.opening)+'</p>'+
+    '<div class="fn-journal"><table><thead><tr>'+header.map(s=>'<th>'+s+'</th>').join('')+'</tr></thead><tbody>'+
+    lines.map(l=>'<tr><td>'+method(l.method)+'</td><td>'+amount(l.received)+'</td><td>'+amount(l.spent)+'</td><td>'+amount(l.expected)+'</td><td>'+amount(l.counted)+'</td><td>'+signed(l.gap)+'</td></tr>').join('')+'</tbody></table></div>'+
+    (r.note?'<p>'+E(r.note)+'</p>':'')+button('countcsv-'+i,t('Count · CSV','Тулгалт · CSV'))+'</details>';
+  }).join('');
+  host.innerHTML='<section class="fn-box fn-close"><header class="hrow"><div><h2>'+titles.reconcile+' '+tag(latest)+'</h2>'+
+    '<small>'+E(sum)+t(' payments and expense settlements',' төлбөр, зардлын гүйлгээ')+'</small></div>'+
+    '<div class="actions">'+field('date',t('Branch day','Салбарын өдөр'),closeDay,'type="date" max="'+E(state.today)+'" required')+
+    select('history',t('Activity by day','Өдрөөр харах'),[['',t('Select day','Өдөр сонгох')],...choices.map(d=>[d,d+' · '+labels[closeStatus(index.get(d))]])],closeDay)+'</div></header>'+
+    (latest?.changed?hint(t('New entries changed the saved totals. Compare the original count below and enter a fresh count.','Гүйлгээ өөрчлөгдсөн байна. Доорх өмнөх бүртгэлтэй харьцуулж дахин тулгана уу.'),true):'')+
+    '<form autocomplete="off">'+
+    '<div class="fn-opening">'+field('opening',t('Opening cash · MNT','Эхний бэлэн мөнгө · ₮'),'',countInput+' min="0"')+
+    '<p>'+t('Count the cash in the drawer. For card, bank and other methods, enter net receipts less payments from your independent records. Enter 0 for unused methods.','Кассын бэлэн мөнгөө тоолно уу. Карт, банк болон бусад хэлбэрээр хуулга дахь орлогоос зарлагыг хассан дүнг оруулна уу. Ашиглаагүй хэлбэрт 0 бичнэ үү.')+'</p></div>'+
+    '<div class="fn-tender fn-tender-head">'+header.map(s=>'<span>'+s+'</span>').join('')+'</div>'+
+    methods.map(([k,title],i)=>{
+     const row=movements[k]||{};
+     const number=(label,body)=>'<div><small>'+label+'</small>'+body+'</div>';
+     return '<div class="fn-tender"><b>'+title+'</b>'+number(header[1],amount(row.received||0))+number(header[2],amount(row.spent||0))+
+      number(header[3],'<b data-expected="'+i+'"></b>')+
+      field('actual'+i,header[4],'',countInput+' aria-label="'+title+' · '+header[4]+'" min="'+(i?'-999999999999':'0')+'"')+
+      number(header[5],'<output data-gap="'+i+'"></output>')+'</div>';
+    }).join('')+
+    '<div class="fn-close-foot">'+field('note',t('Reason for difference or recount · no patient details','Зөрүү, дахин тулгалтын шалтгаан · үйлчлүүлэгчийн мэдээлэлгүй'),'','maxlength="240"')+
+    '<button class="hbtn primary" type="submit">'+revision+'</button></div>'+
+    '<div class="fn-error" role="alert"></div><p class="fn-hint" role="status"></p></form>'+
+    '<small>'+t('This records a review. Payments can still be posted. No transfer or adjusting entry is made.','Энэ үйлдлээр зөвхөн тулгалт бүртгэнэ. Цаашид төлбөр бүртгэх боломжтой. Шилжүүлэг, залруулгын гүйлгээ үүсэхгүй.')+'</small></section>'+
+    (latest?'<section class="fn-box"><h2>'+t('Saved counts','Хадгалсан тулгалт')+' · '+E(closeDay)+'</h2>'+historyRows+'</section>':'');
+  const form=host.querySelector('form'),inputs=form.elements;
+  const pick=host.querySelector('[name=date]'),list=host.querySelector('[name=history]');
+  pick.onchange=list.onchange=async ev=>{
+   const v=ev.target.value;
+   if(!v||v>state.today||!await discard()||!form.isConnected){
+    pick.value=list.value=closeDay;return;
+   }
+   closeDay=v;dirty=false;dayClose();
+  };
+  function update(){
+   const actual=Object.fromEntries(methods.map(([m],i)=>[m,inputs['actual'+i].value]));
+   const rows=reconcile(movements,inputs.opening.value,actual);
+   rows.forEach((r,i)=>{
+    form.querySelector('[data-expected="'+i+'"]').textContent=r.expected===null?'—':amount(r.expected);
+    const output=form.querySelector('[data-gap="'+i+'"]');
+    output.textContent=signed(r.gap);
+    output.classList.toggle('fn-warning',!!r.gap);
+   });
+   const gaps=rows.filter(r=>r.gap).length,remaining=rows.filter(r=>r.gap==null).length;
+   inputs.note.required=!!gaps||!!latest;
+   const msg=form.querySelector('.fn-hint');
+   msg.classList.toggle('fn-warning',!!gaps);
+   msg.textContent=gaps?t('Explain each difference before saving.','Хадгалахаас өмнө зөрүү бүрийг тайлбарлана уу.'):
+    remaining?t('Enter independent totals for every method.','Бүх хэлбэрээр бодит дүнг оруулна уу.'):
+    latest?t('All methods match. Include a reason for the new count.','Бүх дүн таарлаа. Дахин тулгасан шалтгаанаа бичнэ үү.'):
+    t('All four methods match.','Дөрвөн хэлбэрийн дүн таарлаа.');
+   return rows;
+  }
+  form.oninput=()=>{dirty=true;update()};
+  form.onsubmit=e=>{
+   e.preventDefault();
+   const rows=update();
+   if(!form.reportValidity()||rows.some(r=>r.gap===null))return;
+   post('reconcile',{date:closeDay,opening:Number(inputs.opening.value),note:inputs.note.value,previous:latest?.id||0,
+    actual:Object.fromEntries(rows.map(r=>[r.method,r.counted])),movements},form);
+  };
+  update();
+  host.querySelectorAll('[data-fn^="countcsv-"]').forEach(b=>b.onclick=()=>{
+   const count=history[Number(b.dataset.fn.split('-')[1])];
+   const a=document.createElement('a');
+   a.href=URL.createObjectURL(new Blob([closeCsv(count,t)],{type:'text/csv;charset=utf-8'}));
+   a.download='Oyudent-Count-'+count.date+'-'+count.id+'.csv';
+   document.body.append(a);a.click();a.remove();
+   setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+  });
  }
  function journal(){
   const labels={invoice:t('Invoice','Нэхэмжлэл'),payment:t('Payment','Төлбөр'),expense:t('Expense','Зардал'),settlement:t('Settlement','Төлсөн өр')};
@@ -323,14 +437,16 @@ function mount(ctx,root){
   form.querySelector('[data-fn=lookup]').onclick=()=>lookup(false);
   if(canSend())form.querySelector('[data-fn=pos]').onclick=()=>lookup(true);
  }
- pane.onclick=ev=>{
+ pane.onclick=async ev=>{
   const btn=ev.target.closest('[data-fn]');
   if(!btn||busy||dialog?.open||btn.disabled||!alive())return;
   const key=btn.dataset.fn;
   if(key==='lookup'||key==='pos'||key==='tin')return;
   if(key==='refresh'||Object.hasOwn(titles,key)){
-   if(dirty&&!global.confirm(t('Discard unsaved issuer settings?','Хадгалаагүй тохиргоог орхих уу?')))return;
+   if(dirty&&(!await discard()||!alive()||busy))return;
    if(key==='refresh'||!state)return load();
+   dueOnly=false;
+   if(key==='expenses')filter='all';
    tab=key;notify();render();return;
   }
   if(key==='expense')return expense();
@@ -340,5 +456,5 @@ function mount(ctx,root){
  };
  return load();
 }
-global.OyudentFinance=Object.freeze({mount,unmount});
+global.OyudentFinance=Object.freeze({mount,unmount,dirty:()=>!!hasEdits?.()});
 })(typeof window!=='undefined'?window:globalThis);

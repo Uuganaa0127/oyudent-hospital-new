@@ -157,12 +157,12 @@ def staff_view(data):
 
 
 def staff(db, method, body, who, branch):
-    # hospital.dispatch has verified the active session, doctor link and selected branch.
+    # hospital.dispatch has verified the active session and selected branch.
     admin = who['role'] == 'admin'
-    operate = admin or who['role'] == 'lab'
+    operate = who['role'] in h.EQUIPMENT_ROLES
+    h.check(operate, 'This account cannot access equipment.', 403)
     h.check(method in ('GET', 'POST'), 'Unsupported equipment operation.', 405)
     if method == 'POST':
-        h.check(operate, 'This equipment view is read-only.', 403)
         h.check(isinstance(body, dict))
         op = body.get('action')
         h.check(op in SIMULATE or admin, 'Only an administrator can change equipment settings.', 403)

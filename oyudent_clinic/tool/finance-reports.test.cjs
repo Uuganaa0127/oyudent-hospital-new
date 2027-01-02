@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
-const {snapshot,csv,render}=require('../web/hub/finance-reports.js');
+const {snapshot,csv,render,closeStatus,closeCsv,reconcile}=require('../web/hub/finance-reports.js');
 
 const fixture={
  today:'2027-01-15',
@@ -34,6 +34,7 @@ test('month to date compares equal elapsed days across the year boundary',()=>{
  assert.deepEqual(s.mix,{Cash:0,Card:35000,'Bank transfer':8000,Other:0});
  assert.deepEqual(s.ar,[20000,42000,0,0,0]);
  assert.deepEqual(s.ap,[7000,45000,0,0,0]);
+ assert.deepEqual(s.due,{collections:62000,bills:45000});
  assert.equal(s.ledger.length,4);
  assert.equal(s.ledger[0].date,'2027-01-14');
 });
@@ -44,6 +45,7 @@ test('closed month disregards subsequent payments and supplier settlements',()=>
  assert.deepEqual(s.now,{invoiced:100000,received:15000,spent:15000,net:0});
  assert.deepEqual(s.ar,[60000,25000,0,0,0]);
  assert.deepEqual(s.ap,[75000,0,0,0,0]);
+ assert.deepEqual(s.due,{collections:25000,bills:0});
  assert.equal(s.ledger.length,3);
 });
 test('receivables age per installment, earliest applied first, including 30-day cutoffs',()=>{
@@ -89,6 +91,26 @@ test('dates with explicit time zones use the PC reporting day like Hospital Oper
  assert.equal(s.now.received,3);
  assert.equal(s.ledger[0].date,'2027-01-01');
 });
+test('opening cash, negative bank net, missing and offsetting counts are distinct',()=>{
+ const movements={Cash:{received:12000,spent:7000,entries:2},'Bank transfer':{received:0,spent:8000,entries:1}};
+ const actual={'Cash':54900,Card:100,'Bank transfer':-8000,Other:0};
+ const rows=reconcile(movements,50000,actual);
+ assert.deepEqual(rows.map(r=>r.expected),[55000,0,-8000,0]);
+ assert.deepEqual(rows.map(r=>r.gap),[-100,100,0,0]);
+ assert.equal(reconcile(movements,'',actual)[0].gap,null);
+ assert.deepEqual(reconcile(movements,'0',{Cash:-1,Card:'','Bank transfer':-0.5}).map(r=>r.gap),[null,null,null,null]);
+ const count={date:'2027-01-10',id:4,movements,opening:50000,actual,difference:Object.fromEntries(rows.map(r=>[r.method,r.gap])),
+   actor:'SECRET',note:'=SECRET'};
+ assert.equal(closeStatus(null),'open');
+ assert.equal(closeStatus(count),'variance');
+ assert.equal(closeStatus({...count,changed:true}),'changed');
+ assert.equal(closeStatus({...count,difference:{Cash:0,Card:0,Other:0,'Bank transfer':0}}),'matched');
+ const result=closeCsv(count);
+ assert.match(result,/"Cash","50000","12000","7000","55000","54900","-100"/);
+ assert.match(result,/"Bank transfer","","0","8000","-8000","-8000","0"/);
+ assert.doesNotMatch(result,/SECRET/);
+ assert.match(closeCsv(count,(_,mn)=>mn),/Тулгалтын дугаар/);
+});
 test('renders both languages and pages large cashbooks without using HTML injection',()=>{
  class Element {
    constructor(tag){this.tag=tag;this.children=[];this.dataset={}}
@@ -102,7 +124,10 @@ test('renders both languages and pages large cashbooks without using HTML inject
   for(const mongolian of [true,false]){
    const root=new Element('section'),seen=[];
    const payments=Array.from({length:17},(_,i)=>({...fixture.payments[2],id:i+1,amount:1}));
-   render(root,{...fixture,payments,t:(en,mn)=>mongolian?mn:en,onMonth:m=>seen.push(m)});
+   const tasks=[];
+   render(root,{...fixture,payments,t:(en,mn)=>mongolian?mn:en,onMonth:m=>seen.push(m),movements:{},onTask:k=>tasks.push(k)});
+   root.walk().find(n=>n.className==='fr-tasks').children.forEach(b=>b.onclick());
+   assert.deepEqual(tasks,['collections','expenses','reconcile']);
    const find=tag=>root.walk().find(n=>n.tag===tag);
    assert.equal(find('tbody').children.length,15);
    const pager=root.walk().find(n=>n.className==='fr-pager');
@@ -112,6 +137,7 @@ test('renders both languages and pages large cashbooks without using HTML inject
    assert.ok(!root.walk().some(n=>String(n.textContent).includes('SECRET')));
    const month=find('input');month.value='2026-12';month.onchange();
    assert.deepEqual(seen,['2026-12']);
+   assert.ok(!root.walk().some(n=>n.className==='fr-tasks'));
    assert.equal(find('tbody').children.length,1);
   }
  }finally{delete global.document}

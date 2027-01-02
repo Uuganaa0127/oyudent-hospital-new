@@ -94,9 +94,15 @@ class ServiceAlertTests(HospitalFixture):
         with self.denied(400):
             self.act('servicePrefs', maintenance=True, stock=1)
         with self.denied(403):
-            self.request('GET', 'overview', self.user('reception'))
+            self.request('GET', 'overview', self.user('billing'))
         self.assertNotIn('supply', self.request('GET', 'overview', lab))
+        desk = self.user('reception')
+        dentist, _ = self.joined_doctor()
         view = self.request('GET', 'overview', stock)
+        self.assertEqual(self.request('GET', 'overview', desk), view)
+        with self.denied(403):
+            self.request('GET', 'overview', dentist)
+        self.assertEqual(set(view), {'revision', 'supply'})
         self.assertNotIn('devices', view)
         self.assertEqual(view['supply']['low'], 1)
         self.act('servicePrefs', stock=False, maintenance=True)

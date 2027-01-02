@@ -35,13 +35,7 @@ const ortho=replaceOne(input.toString('utf8'),'if(CaseDesk.hasSample())busy(',
 const publicOrtho = ortho.split('\n').filter(line =>
   !line.startsWith('globalThis.DenCTExample=') && !line.startsWith('globalThis.DenCTDetail=')).join('\n');
 emit('ortho',publicOrtho);
-const splint=replaceOne(cad.bundle(path.resolve(__dirname,'../../dental-cad'),{includeTeachingData:false}),
-  '}else if(!p)demo("upper");else{draw();view.update()}',
-  '}else if(!p&&window.hospitalCase){'+
-  'task("Opening hospital scans",async()=>{const files=await window.hospitalCase;'+
-  'const meshes=await Promise.all(files.map(async f=>CadImport.read(await f.arrayBuffer(),f.name).mesh));'+
-  'const arch=files[0].kind,other=meshes[1]||null;'+
-  'use(S.create(meshes[0],{arch,axis:arch==="upper"?"-Z":"+Z",title:"Hospital splint",other}),false);'+
-  'layers.opposing=other?45:0;draw();note("Inspect the arches and insertion direction before auto design.");'+
-  '});}else if(!p)demo("upper");else{draw();view.update()}');
-emit('splint',splint);
+const restorations=require('./hospital_cad_entry.cjs');
+const appliances=require('./hospital_appliances.cjs');
+const integrated=appliances(restorations(cad.bundle(path.resolve(__dirname,'../../dental-cad'),{includeTeachingData:false})));
+emit('splint',integrated);

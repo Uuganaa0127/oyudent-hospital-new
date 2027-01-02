@@ -81,6 +81,7 @@ function unmount(){if(dispose)dispose();dispose=null}
 
 function mount(ctx,element){
  unmount();
+ if(!['admin','lab'].includes(ctx.role))return;
  const {T,E,mn}=ctx;
  const type={mill:T('Milling machine','Фрезер'),printer:T('3D printer','3D хэвлэгч'),furnace:T('Sintering furnace','Шатаах зуух'),other:T('Other equipment','Бусад төхөөрөмж')};
  const phase={idle:T('Ready','Бэлэн'),paused:T('Paused','Түр зогссон'),running:T('Running','Ажиллаж байна'),

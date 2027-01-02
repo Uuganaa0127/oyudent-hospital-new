@@ -39,6 +39,9 @@ Copy-Item -LiteralPath "$PSScriptRoot\workstation.html" -Destination $dest
 Copy-Item -LiteralPath "$PSScriptRoot\Start-Phone-Test.cmd" -Destination $dest
 Copy-Item -LiteralPath "$PSScriptRoot\Start-Finance-Test.cmd" -Destination $dest
 Copy-Item -LiteralPath "$PSScriptRoot\Start-3D-Test.cmd" -Destination $dest
+Copy-Item -LiteralPath "$PSScriptRoot\Start-Desk-Test.cmd" -Destination $dest
+Copy-Item -LiteralPath "$PSScriptRoot\Start-Operations-Test.cmd" -Destination $dest
+Copy-Item -LiteralPath "$PSScriptRoot\Start-Dentist-Test.cmd" -Destination $dest
 $webRoot = Join-Path $clinic 'build\web'
 foreach ($webAsset in Get-ChildItem -LiteralPath $webRoot -Recurse -File -Force) {
     if ($webAsset.Name -in 'paired-data.js','paired-data.pending') { continue }
@@ -49,9 +52,11 @@ foreach ($webAsset in Get-ChildItem -LiteralPath $webRoot -Recurse -File -Force)
 }
 if (Test-Path -LiteralPath "$dest\web\jaw\paired-data.js") {throw 'Unexpected local case in web build.'}
 Copy-Item -Path "$clinic\web\hub\*.js","$clinic\web\hub\*.css" -Destination "$dest\web\hub"
+Copy-Item -LiteralPath "$clinic\assets\studios\splint.html" -Destination "$dest\web\assets\assets\studios\splint.html"
+Copy-Item -LiteralPath "$clinic\web\jaw\precision.js" -Destination "$dest\web\jaw\precision.js"
 Copy-Item -Path "$Runtime\*.pyd","$Runtime\*.dll","$Runtime\python.exe","$Runtime\python312.zip","$Runtime\LICENSE.txt" -Destination "$dest\runtime"
 Set-Content -Encoding ASCII -Path "$dest\runtime\python312._pth" -Value @('python312.zip','.')
-foreach ($name in 'equipment.py','service_alerts.py','care.py','supply.py','finance.py','hr.py','floorplans.py','ebarimt.py','tour.py','desktop.py','hospital.py','doctor_requests.py','passports.py','certificate.py','stations.py','chairs.py','desktop_app.py','preview.py','phone.py','phone.html','coordination.py','workforce.py') {
+foreach ($name in 'equipment.py','service_alerts.py','care.py','supply.py','finance.py','hr.py','shift_handover.py','floorplans.py','ebarimt.py','tour.py','desktop.py','hospital.py','doctor_requests.py','passports.py','certificate.py','stations.py','chairs.py','desktop_app.py','preview.py','phone.py','phone.html','coordination.py','workforce.py') {
     if ($StageOnly -and !(Test-Path "$clinic\server\$name")) {continue}
     Copy-Item -LiteralPath "$clinic\server\$name" -Destination "$dest\server"
 }
@@ -70,7 +75,7 @@ if (Get-ChildItem $dest -Recurse -File -Include '*.sqlite*','*.db','*.dcm','*.lo
 foreach ($mesh in Get-ChildItem $dest -Recurse -File -Filter '*.stl') {
     if ($mesh.DirectoryName -ne "$dest\web\jaw\examples" -or $mesh.Name -notin 'upper.stl','lower.stl','lower-before.stl') {throw 'Unexpected 3D model.'}
 }
-foreach ($file in 'Start-3D-Test.cmd','server\floorplans.py','web\hub\floors.js','web\hub\floors.css','web\hub\layout-editor.js','web\hub\layout-editor.css','web\hub\intake.js','web\hub\intake.css') {
+foreach ($file in 'Start-Dentist-Test.cmd','web\hub\desk-shift.js','web\hub\desk-shift.css','Start-Operations-Test.cmd','web\hub\handover.js','web\hub\handover.css','Start-Desk-Test.cmd','web\hub\frontdesk.css','web\hub\frontdesk.js','web\hub\reporting.css','web\hub\reporting.js','Start-3D-Test.cmd','server\floorplans.py','web\hub\floors.js','web\hub\floors.css','web\hub\layout-editor.js','web\hub\layout-editor.css','web\hub\intake.js','web\hub\intake.css') {
     if (!(Test-Path -LiteralPath "$dest\$file" -PathType Leaf)){throw "Missing $file"}
 }
 if ($StageOnly) {Write-Output $dest;return}

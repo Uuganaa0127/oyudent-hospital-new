@@ -19,7 +19,10 @@ class HospitalWindow : Window {
     static readonly string previewMode = Environment.GetCommandLineArgs().Skip(1).FirstOrDefault();
     static readonly bool financePreview = previewMode=="--finance";
     static readonly bool floorPreview = previewMode=="--chairs";
-    static readonly bool tourPreview = previewMode=="--tour" || financePreview || floorPreview;
+    static readonly bool deskPreview = previewMode=="--desk";
+    static readonly bool doctorPreview = previewMode=="--doctor";
+    static readonly bool handoverPreview = previewMode=="--handover";
+    static readonly bool tourPreview = handoverPreview || previewMode=="--tour" || financePreview || floorPreview || deskPreview || doctorPreview;
     static readonly bool homePreview = previewMode=="--home-preview";
     static readonly bool sample = homePreview || previewMode=="--passport-preview";
     static readonly string data = sample ? Path.Combine(root,"preview-data") : Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA") ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Oyudent","HospitalPreview");
@@ -189,12 +192,12 @@ class HospitalWindow : Window {
                 }
             }
             running=true;
-            Title="Oyudent Hospital   /   "+(floorPreview?"Clinic + Lab 3D sample":financePreview?"Finance + HR sample":mode=="tour"?"Sample clinic":homePreview?"Sample clinic":sample?"Restoration Passport - Fictional demo":mode=="main"?"Main server    "+ip+" : 8843":mode=="join"?"Workstation":mode=="local"?"This computer":"Demo")+"    /    1.0.1";
+            Title="Oyudent Hospital   /   "+(handoverPreview?"Lab + Finance + HR sample":doctorPreview?"Dentist + Dental studios sample":deskPreview?"Front desk + Smart Supply sample":floorPreview?"Clinic + Lab 3D sample":financePreview?"Finance + HR sample":mode=="tour"?"Sample clinic":homePreview?"Sample clinic":sample?"Restoration Passport - Fictional demo":mode=="main"?"Main server    "+ip+" : 8843":mode=="join"?"Workstation":mode=="local"?"This computer":"Demo")+"    /    1.0.1";
             await Browser(profile);
             if(closed) return;
             if(demoKey!=null)
                 await web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
-                    "if(window===top&&location.href==='"+origin+"?station=tour'){window.oyudentTour='"+demoKey+"';window.oyudentOpenFinance="+(financePreview?"true":"false")+";window.oyudentOpenChairs="+(floorPreview?"true":"false")+";}");
+                    "if(window===top&&location.href==='"+origin+"?station=tour'){window.oyudentTour='"+demoKey+"';window.oyudentOpenFinance="+(financePreview?"true":"false")+";window.oyudentOpenChairs="+(floorPreview?"true":"false")+";window.oyudentOpenDesk="+(deskPreview?"true":"false")+";window.oyudentOpenHandover="+(handoverPreview?"true":"false")+";window.oyudentOpenDoctor="+(doctorPreview?"true":"false")+";}");
             api.EnableRaisingEvents=true;
             api.Exited+=(ps,ev)=>Dispatcher.BeginInvoke(new Action(()=>{
                 if(!closed) {MessageBox.Show("The local service stopped. Restart the application to reconnect.","Oyudent Hospital"); Close();}

@@ -4,7 +4,7 @@ const source=fs.readFileSync(path.join(__dirname,'../web/hub/equipment.js'),'utf
 const now='2027-01-01T11:20:00Z', devices=['mill','printer','furnace'];
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 function sample(role){
- const s={admin:role==='admin',operate:role!=='doctor',now,totals:{complete:2,fault:1},
+ const s={admin:role==='admin',operate:['admin','lab'].includes(role),now,totals:{complete:2,fault:1},
   devices:devices.map(id=>({id,status:'idle',progress:0,remaining:45,updatedAt:now,runId:'',
    machine:{name:'Unit '+id,type:id,mode:'simulation',duration:45}})),
   events:devices.map((device,id)=>({id,device,at:now,mode:'simulation',kind:id===2?'fault':'complete',runId:device+'-only'}))};
@@ -67,12 +67,23 @@ test('home selection, per-machine event history and simulation commands',async()
  assert.equal(n.percent.textContent,'—');assert.equal(n.actions.hidden,true);
  h.action('start');assert.equal(h.posts.length,1);h.unmount();
 });
-test('staff cannot configure or pair, dentists cannot operate, server downgrade closes settings',async()=>{
- for(const role of ['lab','doctor']){
-  const h=harness(role,'mill',true);await h.mount();
+test('Only admin and lab mount equipment or start requests and timers',async()=>{
+ for(const role of ['doctor','reception','stock','billing','patient','unknown']){
+  const h=harness(role,'mill');
+  let calls=0;
+  h.ctx.equipmentRequest=async()=>{calls++;return sample('admin')};
+  await h.mount();
+  assert.equal(h.view,undefined);
+  assert.equal(calls,0);
+  assert.deepEqual(h.counts(),[0,0]);
+ }
+});
+test('lab cannot configure or pair, server downgrade closes settings',async()=>{
+ {
+  const h=harness('lab','mill',true);await h.mount();
   assert.equal(h.nodes.settings,undefined);assert.equal(h.nodes.token,undefined);
   assert.equal(h.nodes.phase.textContent,'Бэлэн');
-  h.action('start');await flush();assert.equal(h.posts.length,role==='lab'?1:0);
+  h.action('start');await flush();assert.equal(h.posts.length,1);
   h.state.devices[0].machine.mode='file';h.state.devices[0].detail='Private host path';await h.poll();
   assert.doesNotMatch(h.nodes.detail.textContent,/Private/);h.unmount();
  }
