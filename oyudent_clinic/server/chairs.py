@@ -1,7 +1,6 @@
 """Opt-in HTTPS chair access to an existing fictional hospital on a private LAN."""
 import argparse
 from contextlib import closing
-from http.server import ThreadingHTTPServer
 from ipaddress import IPv4Address, IPv4Network
 import os
 from pathlib import Path
@@ -113,7 +112,7 @@ def chair_server(*, bind, host, cert, key, database=DATABASE, port=8843):
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(cert, key)
-    server = ThreadingHTTPServer((bind, port), Chair)
+    server = hospital.AddressHTTPServer((bind, port), Chair)
     try:
         # Handshake in the request thread so a slow client cannot stall all chairs.
         server.socket = context.wrap_socket(server.socket, server_side=True,

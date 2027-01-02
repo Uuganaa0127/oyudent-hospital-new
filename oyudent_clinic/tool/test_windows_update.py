@@ -50,7 +50,7 @@ def smoke(archive):
         return len(data), hashlib.sha256(data).hexdigest()
 
     with tempfile.TemporaryDirectory(prefix='oyu-test-') as tmp:
-        parent = Path(tmp)
+        parent = Path(tmp).resolve(strict=True)
         old = parent / 'Oyudent-Hospital-1.1.0'
         profile = parent / 'preview-local' / 'Oyudent' / 'HospitalPreview'
         profile.mkdir(parents=True)

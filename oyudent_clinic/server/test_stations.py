@@ -1,11 +1,11 @@
 """Test the same proxy used by installed workstations, on loopback only."""
 import json
 from http.client import HTTPConnection
-from http.server import ThreadingHTTPServer
 from threading import Thread
 from pathlib import Path
 import test_chairs
 import stations
+import hospital
 
 
 class Workstation(test_chairs.ChairHTTPS):
@@ -17,7 +17,7 @@ class Workstation(test_chairs.ChairHTTPS):
         export.write_text(json.dumps(stations.connection_info(ip, self.cert.read_text())))
         with self.assertRaises(ValueError):
             stations.load_connection(export)
-        proxy = ThreadingHTTPServer((ip, 0), stations.Station)
+        proxy = hospital.AddressHTTPServer((ip, 0), stations.Station)
         proxy.main_ip, proxy.trust = stations.load_connection(export, allow_local=True)
         proxy.main_port = self.server.server_port
         worker = Thread(target=proxy.serve_forever, args=(0.02,), daemon=True)

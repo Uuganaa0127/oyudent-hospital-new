@@ -1,7 +1,6 @@
 """Start the Windows preview and keep its loopback API alive until exit."""
 from contextlib import contextmanager
 from http.client import HTTPConnection
-from http.server import ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
@@ -17,7 +16,7 @@ import hospital
 
 @contextmanager
 def serve(database, port, phone=None, *, passport_origin=None, fiscal=False):
-    with ThreadingHTTPServer(('127.0.0.1', port), hospital.Handler) as server:
+    with hospital.AddressHTTPServer(('127.0.0.1', port), hospital.Handler) as server:
         database.parent.mkdir(parents=True, exist_ok=True)
         hospital.init(database)
         if database.with_name(database.name + '.equipment').is_dir() and hospital.equipment_available():

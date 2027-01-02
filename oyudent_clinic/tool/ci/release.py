@@ -70,12 +70,16 @@ def validate(archive, platform, version, build):
     prefix = ('Oyudent Hospital.app/Contents/Resources/' if platform.startswith('macOS')
               else 'Oyudent-Hospital-' + version + '/')
     with ZipFile(archive) as z:
-        names = z.namelist()
-        require(len(names) == len(set(names)) and z.testzip() is None, 'Duplicate or corrupt archive entries.')
+        # .NET Framework on Windows writes backslash separators. Use the
+        # original ZipInfo for reads even when the publisher runs on Linux.
+        names = {entry.orig_filename.replace('\\', '/'): entry for entry in z.infolist()}
+        require(len(names) == len(z.infolist()) and z.testzip() is None, 'Duplicate or corrupt archive entries.')
         for name in names:
+            require(not any(p in ('', '.', '..') or ':' in p or '\0' in p
+                            for p in name.removesuffix('/').split('/')), 'Unsafe archive path.')
             require(not re.search(r'(?:^|/)(?:paired-data\.|\.env\b)|\.(?:sqlite\w*|db|pem|key|dpapi|log|dcm|dicom|oyuhospital|pyc)$',
                                   name, re.I), 'Unexpected local data in application archive.')
-        data = json.loads(z.read(prefix + 'web/version.json'))
+        data = json.loads(z.read(names[prefix + 'web/version.json']))
         require((data['version'], data['build_number']) == (version, build), 'Mismatched package version.')
         require(prefix + 'server/desktop_update.py' in names, 'Missing updater.')
 

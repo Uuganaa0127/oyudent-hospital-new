@@ -22,7 +22,8 @@ class WindowsUpdate(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.folder = Path(temp.name)
+        # Hosted Windows runners can spell TEMP using an 8.3 user directory alias.
+        self.folder = Path(temp.name).resolve(strict=True)
         self.old = self.folder / 'Oyudent-Hospital-1.1.0'
         (self.old / 'web').mkdir(parents=True)
         (self.old / 'web/version.json').write_bytes(metadata('1.1.0', 10))

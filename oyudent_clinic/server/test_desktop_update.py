@@ -8,7 +8,7 @@ import tempfile
 from threading import Thread
 import time
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from urllib.request import Request
 
 import desktop_update as u
@@ -32,6 +32,11 @@ def fixture():
 
 
 class Releases(unittest.TestCase):
+    def test_desktop_self_check_does_not_require_reverse_dns(self):
+        import desktop
+        with patch('socket.getfqdn', side_effect=AssertionError('Unexpected DNS lookup')):
+            desktop.check()
+
     def setUp(self):
         self.feed, self.blobs = fixture()
         self.adapter = Mock()

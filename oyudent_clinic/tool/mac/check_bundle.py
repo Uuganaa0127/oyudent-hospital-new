@@ -172,8 +172,12 @@ def verify(file, pairing=False):
             asset = root/'web'/item
             asset.parent.mkdir(parents=True, exist_ok=True)
             asset.write_bytes(z.read(RES+'web/'+item))
-        subprocess.run([sys.executable, '-I', '-B', '-u', root/'server'/'desktop_app.py', '--check'],
-                       check=True, timeout=35, env={**os.environ,'LOCALAPPDATA':str(root/'support')})
+        # Print the blocking frames before the runner kills an unresponsive helper.
+        watchdog = ("import faulthandler,runpy,sys; faulthandler.dump_traceback_later(15, repeat=True); "
+                    "sys.argv=sys.argv[1:]; runpy.run_path(sys.argv[0],run_name='__main__')")
+        subprocess.run([sys.executable, '-I', '-B', '-u', '-c', watchdog,
+                        root/'server'/'desktop_app.py', '--check'], check=True, timeout=90,
+                       env={**os.environ,'LOCALAPPDATA':str(root/'support')})
         sample_test(root, version)
         if pairing:
             subprocess.run([sys.executable, '-I', '-B', Path(__file__).with_name('check_pairing.py'),

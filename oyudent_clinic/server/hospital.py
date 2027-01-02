@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+from socketserver import TCPServer
 import sqlite3
 import sys
 from tempfile import TemporaryDirectory
@@ -18,6 +19,13 @@ from threading import BoundedSemaphore
 import time
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
+
+class AddressHTTPServer(ThreadingHTTPServer):
+    """Bind a configured IPv4 address without waiting for reverse DNS."""
+    def server_bind(self):
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
 
 def desktop_version():
     # A joined workstation serves its own UI. Report the main server build separately.
@@ -1544,7 +1552,7 @@ if __name__=='__main__':
     else:
         args.database.parent.mkdir(parents=True,exist_ok=True)
         init(args.database)
-        server=ThreadingHTTPServer(('127.0.0.1',8795),Handler)
+        server=AddressHTTPServer(('127.0.0.1',8795),Handler)
         server.database=args.database
         print('Oyudent shared test workspace on 127.0.0.1:8795',flush=True)
         server.serve_forever()

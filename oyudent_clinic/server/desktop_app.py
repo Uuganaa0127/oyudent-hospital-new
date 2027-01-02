@@ -1,6 +1,5 @@
 """Run the installed client in one window. Never expose a desktop folder."""
 from contextlib import ExitStack,contextmanager
-from http.server import ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
@@ -61,7 +60,7 @@ class DesktopWeb(preview.Preview):
 
 def local_web(handler, port):
     import desktop_update
-    web = ThreadingHTTPServer((preview.HOST, port), handler)
+    web = hospital.AddressHTTPServer((preview.HOST, port), handler)
     web.updater = desktop_update.for_desktop(ROOT, DATA)
     return web
 
@@ -121,7 +120,7 @@ def main(args):
             code,kind,body=stations.remote(ip,trust,'GET','/api/status',{},None)
             if code!=200 or json.loads(body).get('setup') is not False:
                 raise ValueError('Initialize the main PC first.')
-            proxy=ThreadingHTTPServer((preview.HOST,8795),stations.Station)
+            proxy=hospital.AddressHTTPServer((preview.HOST,8795),stations.Station)
             proxy.main_ip,proxy.trust,proxy.main_port=ip,trust,stations.PORT
             stack.enter_context(serving(proxy))
         elif mode!='demo':

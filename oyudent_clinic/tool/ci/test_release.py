@@ -82,6 +82,18 @@ class Release(unittest.TestCase):
         self.assertFalse(release.candidate(SHA, TAG))
         self.assertTrue(release.candidate(SHA, 'v1.10.0+13'))
 
+    def test_framework_paths_across_platforms(self):
+        path = next(self.folder.glob('*Windows*.zip'))
+        with ZipFile(path, 'w') as archive:
+            archive.writestr(r'Oyudent-Hospital-1.1.1\server\desktop_update.py', 'fixture')
+            archive.writestr(r'Oyudent-Hospital-1.1.1\web\version.json',
+                             json.dumps(dict(version='1.1.1', build_number='11')))
+        release.validate(path, 'Windows-x64', '1.1.1', '11')
+        with ZipFile(path, 'a') as archive:
+            archive.writestr(r'Oyudent-Hospital-1.1.1\..\notes', 'fixture')
+        with self.assertRaisesRegex(RuntimeError, 'Unsafe archive path'):
+            release.validate(path, 'Windows-x64', '1.1.1', '11')
+
     def test_bad_digest_stays_draft_and_retry_recovers(self):
         files = release.assets(self.folder, '1.1.1', '11')
         self.api.corrupt = True
