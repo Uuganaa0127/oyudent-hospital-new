@@ -29,6 +29,7 @@ jobs:
     timeout-minutes: 35
     outputs:
       build: ${{ steps.plan.outputs.build }}
+      recheck: ${{ steps.plan.outputs.recheck }}
       version: ${{ steps.plan.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -158,3 +159,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B tool/ci/release.py publish
+
+  verify-downloads:
+    needs: [prepare, publish]
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' &&
+          (needs.publish.result == 'success' || needs.prepare.outputs.recheck == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download both public packages with the Hospital updater
+        run: |
+          python3 -B -m unittest discover -s tool/ci -p 'test_*.py'
+          python3 -B tool/ci/check_public_update.py

@@ -58,7 +58,7 @@ def candidate(sha, tag):
     latest = request('releases/latest', missing=True)
     if latest:
         key = version_key(latest['tag_name'])
-        if key and key >= version_key(tag):
+        if key and (key >= version_key(tag) or key[-1] >= version_key(tag)[-1]):
             print('Skipping a version older than or equal to the latest release.')
             return False
     existing = request('git/ref/tags/' + quote(tag), missing=True)
@@ -155,8 +155,11 @@ def main(mode):
     require(version_key(tag), 'Malformed desktop version.')
     ready = candidate(sha, tag)
     if mode == 'plan':
+        latest = None if ready else request('releases/latest', missing=True)
+        recheck = bool(latest and latest['tag_name'] == tag and request('git/ref/heads/main')['object']['sha'] == sha)
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as result:
-            print('build=' + str(ready).lower(), 'version=' + version, sep='\n', file=result)
+            print('build=' + str(ready).lower(), 'version=' + version,
+                  'recheck=' + str(recheck).lower(), sep='\n', file=result)
     elif mode == 'publish' and ready:
         upload(sha, tag, assets(ROOT / 'build/verified', version, build))
 

@@ -8,6 +8,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 import release
+import check_public_update
 
 SHA, TAG = 'a' * 40, 'v1.1.1+11'
 
@@ -81,6 +82,7 @@ class Release(unittest.TestCase):
         self.api.latest = dict(tag_name='v1.1.1+12')
         self.assertFalse(release.candidate(SHA, TAG))
         self.assertTrue(release.candidate(SHA, 'v1.10.0+13'))
+        self.assertFalse(release.candidate(SHA, 'v1.2.0+12'))
 
     def test_framework_paths_across_platforms(self):
         path = next(self.folder.glob('*Windows*.zip'))
@@ -93,6 +95,30 @@ class Release(unittest.TestCase):
             archive.writestr(r'Oyudent-Hospital-1.1.1\..\notes', 'fixture')
         with self.assertRaisesRegex(RuntimeError, 'Unsafe archive path'):
             release.validate(path, 'Windows-x64', '1.1.1', '11')
+
+    def test_anonymous_client_checks_both_packages_and_checksums(self):
+        files = release.assets(self.folder, '1.1.1', '11')
+        release.upload(SHA, TAG, files)
+        client = check_public_update.client
+        payloads = {client.FEED: json.dumps([dict(self.api.published, assets=self.api.assets)]).encode()}
+        payloads.update({client.DOWNLOAD + 'v1.1.1%2B11/' + p.name: p.read_bytes() for p in files})
+        fetched = []
+
+        def fetch(url, stream, limit, progress=None):
+            fetched.append(url)
+            data = payloads[url]
+            self.assertLessEqual(len(data), limit)
+            stream.write(data)
+            return len(data), sha256(data).hexdigest()
+
+        version = dict(version='1.1.1', build_number='11')
+        check_public_update.check(version, fetch)
+        self.assertEqual(set(fetched), set(payloads))
+        with self.assertRaisesRegex(RuntimeError, 'not yet'):
+            check_public_update.check(dict(version='1.1.2', build_number='12'), fetch)
+        payloads[next(u for u in payloads if u.endswith('macOS-universal.zip'))] = b'corrupt'
+        with self.assertRaises(client.IntegrityError):
+            check_public_update.check(version, fetch)
 
     def test_bad_digest_stays_draft_and_retry_recovers(self):
         files = release.assets(self.folder, '1.1.1', '11')
