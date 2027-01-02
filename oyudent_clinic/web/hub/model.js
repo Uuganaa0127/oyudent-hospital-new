@@ -43,7 +43,7 @@ function collision(v,rows,c){
  return rows.some(r=>v.id!==r.id&&r.stage!=='cancelled'&&(v.patient===r.patient||v.dentist===r.dentist||(c&&sameRoom(c,v.dentist,r.dentist)))&&start<Date.parse(r.start)+r.minutes*60000&&Date.parse(r.start)<start+v.minutes*60000);
 }
 const permissions={
- admin:'patients visits entries history files plans employees staffing attendance leaveRequests lab stock usage invoices payments tailan annualResources',
+ admin:'patients visits entries history files plans employees staffing attendance leaveRequests lab stock usage invoices payments tailan annualResources doctors',
  doctor:'patients visits entries history files plans lab',reception:'patients visits',stock:'stock usage',lab:'lab',billing:'payments invoices'
 };
 function apply(c,changes,role,doctorId){
@@ -51,6 +51,20 @@ function apply(c,changes,role,doctorId){
  for(const [k,input] of Object.entries(changes)){
   if(!permissions[role]?.split(' ').includes(k)||(role==='doctor'&&!doctorId))throw Error('Access denied.');
   const previous=table(c,k), rows=previous.slice();
+  if(k==='doctors'){
+   // Roster IDs are strings. Only update the existing profile's specialty.
+   const row=input?.[0];
+   if(!Array.isArray(input)||input.length!==1||typeof row?.id!=='string'||!row.id.trim()||
+      !Object.hasOwn(row,'id')||!Object.hasOwn(row,'specialty')||Object.keys(row).length!==2)
+    throw Error('Choose one doctor and change only the specialty.');
+   const i=rows.findIndex(d=>d.id===row.id);
+   if(i<0)throw Error('Choose a doctor in this branch.');
+   if(typeof row.specialty!=='string'||row.specialty.length>120||/[\p{C}\p{Zl}\p{Zp}]/u.test(row.specialty))
+    throw Error('Use up to 120 printable characters for the specialty.');
+   rows[i]={...rows[i],specialty:row.specialty.trim()};
+   result.doctors=rows;
+   continue;
+  }
   const ids=new Set();
   for(const row of input){
    if(!Number.isSafeInteger(row.id)||row.id<1||ids.has(row.id))throw Error('Invalid record identifier.');

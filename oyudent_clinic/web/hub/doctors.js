@@ -43,7 +43,15 @@ function mount(host,c,mode){
  const demo=c.tour?'<p class="di-warning">'+t('Sample clinic · Use fictional details only.','Туршилтын эмнэлэг · Зохиомол мэдээлэл ашиглана уу.')+'</p>':'';
  const intro=(title,detail='')=>'<h2>'+E(title)+'</h2>'+(detail?'<p>'+E(detail)+'</p>':'');
  const desc=r=>'<div class="di-person"><b>'+E(r.name)+'</b><small>'+E([r.user,r.branchName,r.room].filter(Boolean).join(' · '))+'</small></div>';
- const contact=r=>field('specialty',t('Specialty','Мэргэшил'),r.specialty,120)+field('phone',t('Phone','Утас'),r.phone,40,'type="tel"')+field('email',t('Email','Цахим шуудан'),r.email,254,'type="email"');
+ const specialties=global.OyudentLauncher?.specialtyOptions(t)||[];
+ const shortcut=value=>global.OyudentLauncher?.specialtyShortcut(value);
+ const shortcutLabel=value=>{
+  const item=shortcut(value);
+  return item?t(...item.label):t('Standard dentist menu','Эмчийн үндсэн цэс');
+ };
+ const specialtyField=value=>field('specialty',t('Specialty','Мэргэшил'),value,120,'list="di-specialties"')+
+  '<datalist id="di-specialties">'+specialties.map(s=>'<option value="'+E(s)+'"></option>').join('')+'</datalist>';
+ const contact=r=>specialtyField(r.specialty)+field('phone',t('Phone','Утас'),r.phone,40,'type="tel"')+field('email',t('Email','Цахим шуудан'),r.email,254,'type="email"');
  const actions=v=>'<div class="di-actions">'+v+'</div>',back=btn('back',t('Back','Буцах'));
  const post=(route,data)=>c.api(route,'POST',data),find=k=>node.querySelector(k);
  const fail=msg=>{const p=find('.di-error');if(p)p.textContent=msg};
@@ -75,6 +83,30 @@ function mount(host,c,mode){
  };
  node.onsubmit=e=>{e.preventDefault();if(!busy&&save)save(Object.fromEntries(new FormData(e.target)))};
  function changed(){show('',null,null);return c.onChanged()}
+ const pendingLink=d=>rows.some(r=>r.doctorId===d.id&&valid(r)==='pending');
+ function editSpecialty(d){
+  if(!d||c.role!=='admin'||!c.commit||pendingLink(d))return;
+  show('<form class="di-card di-specialty" autocomplete="off">'+intro(t('Edit specialty','Мэргэшил засах'),[d.name,c.branch?.name].filter(Boolean).join(' · '))+
+   specialtyField(d.specialty)+
+   '<div class="di-options">'+specialties.map((s,i)=>btn('choose',s,i)).join('')+'</div>'+
+   '<p class="di-warning" aria-live="polite"></p><p>'+
+   t('Choose a specialty or type your own. Other tools stay in Dental studios. Clear the field to restore the standard menu.',
+    'Мэргэшил сонгох эсвэл бичнэ үү. Бусад хэрэгсэл Шүдний студид үлдэнэ. Үндсэн цэсийг сэргээхийн тулд талбарыг хоосолно уу.')+
+   '</p>'+err+actions(back+submit(t('Save specialty','Мэргэшил хадгалах')))+'</form>',(k,i)=>{
+    if(k==='back')return directory();
+    if(k==='choose'&&specialties[i]){input.value=specialties[i];preview()}
+   },f=>{
+    const specialty=f.specialty.trim();
+    if(specialty===(d.specialty||''))return directory();
+    work(async()=>{await c.commit('doctors',[{id:d.id,specialty}])});
+   },true);
+  const input=find('[name=specialty]');
+  function preview(){
+   find('.di-warning').textContent=t('Bottom menu · ','Доод цэс · ')+shortcutLabel(input.value);
+   node.querySelectorAll('[data-di=choose]').forEach(b=>b.setAttribute('aria-pressed',String(key(input.value.trim())===key(specialties[b.dataset.i]))));
+  }
+  input.oninput=preview;preview();
+ }
  function directory(){
   const docs=c.clinic.doctors||[],countsById=counts(c.clinic,c.now||new Date());
   const pending=rows.filter(r=>valid(r)==='pending').length;
@@ -92,6 +124,7 @@ function mount(host,c,mode){
    '<div class="di-list"></div><section class="di-card">'+intro(t('Invitations','Урилга')+' · '+pending+' '+t('pending','хүлээгдэж буй'))+err+
    (rows.map(row).join('')||'<p>'+t('New invitations appear here.','Шинэ урилгууд энд харагдана.')+'</p>')+'</section>',(k,i)=>{
     if(k==='book')c.openBookings(docs[i].id);
+    if(k==='specialty')editSpecialty(docs[i]);
     if(k==='invite')invite({});
     if(k==='again')invite(rows[i]);
     if(k==='cancel')cancel(rows[i]);
@@ -104,7 +137,9 @@ function mount(host,c,mode){
    return '<article class="di-card di-doctor"><header><span aria-hidden="true" class="di-initial">'+E(initials)+'</span><div class="di-person"><b>'+E(d.name)+'</b><small>'+
     E([d.specialty,d.room].filter(Boolean).join(' · ')||t('Doctor','Эмч'))+'</small></div></header><p>'+E([d.phone,d.email].filter(Boolean).join(' · ')||t('No contact details','Холбоо барих мэдээлэлгүй'))+'</p>'+
     '<footer><small>'+t('Today','Өнөөдөр')+' <b>'+n.today+'</b> · '+t('Later','Дараа')+' <b>'+n.later+'</b></small>'+
-    btn('book',t('Bookings →','Цагууд →'),i,'',d.name)+'</footer></article>';
+    btn('book',t('Bookings →','Цагууд →'),i,'',d.name)+'</footer>'+
+    (c.commit&&!pendingLink(d)?'<div class="di-shortcut"><small>'+E(shortcutLabel(d.specialty))+'</small>'+
+     btn('specialty',t('Edit specialty','Мэргэшил засах'),i,'',d.name)+'</div>':'')+'</article>';
   }).join('')||'<p>'+t('No doctors found.','Эмч олдсонгүй.')+'</p>'};q.oninput();
  }
  function cancel(r){

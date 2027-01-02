@@ -32,7 +32,18 @@ def check(ok, detail):
         raise ValueError(detail)
 
 
-def sample_test(root):
+def check_version(info, version):
+    # Independent check against the source tree, regardless of the caller's cwd.
+    lines = (SOURCE / 'pubspec.yaml').read_text(encoding='utf-8').splitlines()
+    candidates = [line for line in lines if re.match(r'^version\s*:', line)]
+    check(len(candidates) == 1, 'Expected a single pubspec version')
+    match = re.fullmatch(r'version:\s*(\d+\.\d+\.\d+)\+([1-9]\d*)\s*(?:#.*)?', candidates[0])
+    check(match, 'Expected a version and build number in pubspec')
+    check(version['version'] == info['CFBundleShortVersionString'] == match[1], 'Version differs')
+    check(version['build_number'] == info['CFBundleVersion'] == match[2], 'Build number differs')
+
+
+def sample_test(root, version):
     """Use the isolated native launcher's Python mode and the actual packaged services."""
     child = subprocess.Popen([sys.executable, '-I', '-B', '-u', root/'server/desktop_app.py', 'tour'],
                              cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -55,13 +66,22 @@ def sample_test(root):
             finally:
                 client.close()
         check(b'hub/start.js' in call('/?station=tour'), 'Missing dentist sample web shell.')
+        check(json.loads(call('/version.json')) == version, 'The running sample reports a different version.')
+        check(call('/hub/version.js'), 'Missing version checker.')
         doctor = call('/api/login', user='dentist')['token']
         state = call('/api/state', doctor)
         check(state['doctorId'] and not state['equipmentAvailable'] and not state['careAvailable'],
               'Dentist equipment access must remain disabled.')
+        profile = next(d for d in state['clinic']['doctors'] if d['id'] == state['doctorId'])
+        check(profile['specialty'] == 'Orthodontics', 'Missing sample orthodontist profile.')
         for endpoint in ('equipment', 'care', 'supply', 'shift-handover', 'finance', 'hr'):
             call('/api/'+endpoint, doctor, code=403)
         reception = call('/api/login', user='reception')['token']
+        check(call('/api/state', reception)['receptionAvailable'], 'Missing reception tools.')
+        for route in ('desk-flow', 'desk-payments', 'desk-balances'):
+            call('/api/'+route, doctor, code=403)
+            call('/api/'+route, code=401)
+            check('revision' in call('/api/'+route, reception), 'Missing '+route)
         desk = call('/api/shift-handover', reception)
         tomorrow = (date.fromisoformat(desk['today']) + timedelta(days=1)).isoformat()
         check(any(v['start'].startswith(tomorrow) and v['status']=='booked' and v['service']=='Consultation'
@@ -95,7 +115,7 @@ def verify(file, pairing=False):
         check(len(set(names)) == len(names), "Duplicate paths")
         info = plistlib.loads(z.read(BASE + 'Info.plist'))
         version = json.loads(z.read(RES + 'web/version.json'))
-        check(version['version'] == info['CFBundleShortVersionString'], 'Version differs')
+        check_version(info, version)
         check(info['NSCameraUsageDescription'] and info['NSLocalNetworkUsageDescription'], 'Missing privacy prompts')
         check(set(info['NSAppTransportSecurity']['NSExceptionDomains']) == {'127.0.0.1'}, 'Unexpected ATS exception')
         exe = BASE + 'MacOS/' + info['CFBundleExecutable']
@@ -116,6 +136,9 @@ def verify(file, pairing=False):
               BASE+'_CodeSignature/CodeResources'}, 'Unsealed resources')
         routes = plistlib.loads(z.read(RES+'routes.plist'))
         check(routes['/']['path'] == 'web/index.html', 'Wrong start page')
+        check(routes['/version.json'] == {'path':'web/version.json','mime':'application/json'},
+              'Missing version route')
+        check(routes['/hub/version.js']['path'] == 'web/hub/version.js', 'Missing version checker route')
         check(routes['/canvaskit/canvaskit.wasm']['mime'] == 'application/wasm', 'Wrong WASM type')
         check(all(r['path'].startswith('web/') and '..' not in r['path'] for r in routes.values()),
               'Unexpected demo exposure')
@@ -143,19 +166,19 @@ def verify(file, pairing=False):
                       'Stale desktop resource '+source.name)
         check(z.read(RES+'web/assets/assets/studios/splint.html') ==
               (SOURCE/'assets/studios/splint.html').read_bytes(), 'Stale CAD editor')
-        for item in ('index.html', 'main.dart.js', 'assets/assets/studios/splint.html',
+        for item in ('index.html', 'version.json', 'hub/version.js', 'main.dart.js', 'assets/assets/studios/splint.html',
                      'assets/assets/studios/ortho.html'):
             asset = root/'web'/item
             asset.parent.mkdir(parents=True, exist_ok=True)
             asset.write_bytes(z.read(RES+'web/'+item))
         subprocess.run([sys.executable, '-I', '-B', '-u', root/'server'/'desktop_app.py', '--check'],
                        check=True, timeout=35, env={**os.environ,'LOCALAPPDATA':str(root/'support')})
-        sample_test(root)
+        sample_test(root, version)
         if pairing:
             subprocess.run([sys.executable, '-I', '-B', Path(__file__).with_name('check_pairing.py'),
                             root/'server'], check=True, timeout=45,
                            env={**os.environ,'LOCALAPPDATA':str(root/'support')})
-        print('Passed', version['version'], 'x86_64 + arm64,', len(routes),
+        print('Passed', version['version']+'+'+version['build_number'], 'x86_64 + arm64,', len(routes),
               'local routes,', len(seal), 'sealed files, temporary clinic API')
 
 

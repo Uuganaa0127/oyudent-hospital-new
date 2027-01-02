@@ -43,12 +43,17 @@ function register(p,ctx){
  const {T,edit,modal,chart,patients,openPatient,save}=ctx;
  const duplicates=value=>edit&&phoneKey(p.phone)===phoneKey(value)?[]:matches(patients,p.id,value);
  const dialog=modal(edit?T('Edit profile','Мэдээлэл засах'):T('Register patient','Үйлчлүүлэгч бүртгэх'),
-  registrationFields(p,ctx),edit?T('Save profile','Хадгалах'):T('Register patient','Бүртгэх'),async values=>{
+  registrationFields(p,ctx)+(!edit&&ctx.book?'<label class="rx-choice"><input type="checkbox" name="book" checked>'+
+    T('Choose a doctor and time after registering','Бүртгэсний дараа эмч, цаг сонгох')+'</label>':''),
+  edit?T('Save profile','Хадгалах'):T('Register patient','Бүртгэх'),async values=>{
    const next=prepare(p,values,ctx);
    if(duplicates(next.phone).length&&values.shared!==phoneKey(next.phone))
     throw Error(T('Open a matching patient or confirm a shared phone number.','Тохирох бүртгэлээ нээнэ үү эсвэл дундын дугаар болохыг батална уу.'));
    await save(next);
-   if(dialog.open)openPatient(next.id);
+   if(dialog.open){
+    if(!edit&&values.book&&ctx.book){dialog.close();ctx.book(next.id)}
+    else openPatient(next.id);
+   }
   });
  const field=dialog.querySelector('[name=phone]'),box=dialog.querySelector('.intake-matches');
  function checkPhone(){

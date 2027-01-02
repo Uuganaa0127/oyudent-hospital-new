@@ -3,16 +3,17 @@ from datetime import datetime, timedelta
 import json
 
 if __package__:
-    from . import hospital as h
+    from . import hospital as h, desk_payments
 else:
     import hospital as h
+    import desk_payments
 
 
 HISTORY_LIMIT = 12
 SCHEMA = """CREATE TABLE IF NOT EXISTS shift_handovers(
     branch INTEGER NOT NULL, id INTEGER NOT NULL, sequence INTEGER NOT NULL,
     at TEXT NOT NULL, actor TEXT NOT NULL, day TEXT NOT NULL,
-    note TEXT NOT NULL, visits TEXT NOT NULL, ackBy TEXT, ackAt TEXT,
+    note TEXT NOT NULL, visits TEXT NOT NULL, ackBy TEXT, ackAt TEXT, summary TEXT,
     PRIMARY KEY(branch, id), UNIQUE(branch, sequence))"""
 
 
@@ -37,11 +38,17 @@ def _visits(clinic, today):
     return sorted(result, key=lambda r: (r['start'], r['id']))
 
 
+def _has_summary(db):
+    return any(row[1] == 'summary' for row in db.execute('PRAGMA table_info(shift_handovers)'))
+
+
 def _reports(db, branch):
-    rows = db.execute("""SELECT id,at,actor,day,note,visits,ackBy,ackAt
+    column = 'summary' if _has_summary(db) else 'NULL AS summary'
+    rows = db.execute(f"""SELECT id,at,actor,day,note,visits,ackBy,ackAt,{column}
                          FROM shift_handovers WHERE branch=? ORDER BY id DESC LIMIT ?""",
                       (branch, HISTORY_LIMIT))
-    return [dict(row, visits=json.loads(row['visits'])) for row in rows]
+    return [dict(row, visits=json.loads(row['visits']), summary=json.loads(row['summary']) if row['summary'] else None)
+            for row in rows]
 
 
 def _desk_note(value):
@@ -67,6 +74,7 @@ def staff(db, method, body, who, branch):
     day, stamp = now.date().isoformat(), now.isoformat(timespec='milliseconds')
     revision, clinic = h.snapshot(db, branch)
     visits = _visits(clinic, now.date())
+    totals = desk_payments.summary(db, branch, clinic, day)
     sequence, reports = 0, []
     if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='shift_handovers'").fetchone():
         sequence = db.execute("SELECT COALESCE(MAX(sequence),0) FROM shift_handovers WHERE branch=?",
@@ -83,19 +91,23 @@ def staff(db, method, body, who, branch):
         actor = who['user']
         sequence += 1
         if body['action'] == 'send':
-            h.check(set(body) <= {'action', 'revision', 'version', 'day', 'note'},
+            h.check(set(body) <= {'action', 'revision', 'version', 'day', 'note', 'reviewedTotals'},
                     'Only the desk note can be added to a handover.')
+            h.check('reviewedTotals' not in body or body['reviewedTotals'] == totals,
+                    'The shift totals changed. Refresh and review the handover.', 409)
             h.check(h.number(body.get('revision')) == revision and body.get('day') == day,
                     'The schedule or day changed. Refresh and review before sending.', 409)
             note = _desk_note(body.get('note', ''))
             last = reports[0] if reports else None
-            h.check(not last or (day, note, visits) != (last['day'], last['note'], last['visits']),
+            h.check(not last or (day, note, visits, totals) != (last['day'], last['note'], last['visits'], last['summary']),
                     'The latest report already contains these visits and desk instructions.', 409)
             report_id = last['id'] + 1 if last else 1
             db.execute(SCHEMA)
-            db.execute("""INSERT INTO shift_handovers(branch,id,sequence,at,actor,day,note,visits)
-                          VALUES(?,?,?,?,?,?,?,?)""",
-                       (branch, report_id, sequence, stamp, actor, day, note, json.dumps(visits)))
+            if not _has_summary(db):
+                db.execute('ALTER TABLE shift_handovers ADD COLUMN summary TEXT')
+            db.execute("""INSERT INTO shift_handovers(branch,id,sequence,at,actor,day,note,visits,summary)
+                          VALUES(?,?,?,?,?,?,?,?,?)""",
+                       (branch, report_id, sequence, stamp, actor, day, note, json.dumps(visits), json.dumps(totals)))
         else:
             h.check(set(body) == {'action', 'id', 'version'}, 'Choose a report to acknowledge.')
             report_id = h.number(body['id'])
@@ -108,4 +120,4 @@ def staff(db, method, body, who, branch):
         reports = _reports(db, branch)
 
     return dict(today=day, now=stamp, revision=revision, version=f'{branch}:{sequence}',
-                visits=visits, reports=reports)
+                visits=visits, reports=reports, summary=totals)

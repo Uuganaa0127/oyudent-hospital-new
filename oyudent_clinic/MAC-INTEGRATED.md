@@ -4,6 +4,8 @@ The universal app targets Apple silicon and Intel Macs running macOS 14 or later
 
 Extract the complete ZIP, copy **Oyudent Hospital.app** to Applications, open it and choose **Dentist sample**. The first launch prepares fictional records and opens **Dental studios**. Use **Schedule** for assigned bookings and **All patients** for charts. **Rim alignment** contains photo alignment, arch measurements and splint clearance. Use the role button to switch to the Laboratory or Administrator sample account to check machines and maintenance. Return to Dentist to check that the machine options disappear.
 
+The sample dentist has an **Ortho Studio** shortcut on the bottom menu. Use **Dental studios** for the other tools. To test another specialty, switch to Administrator and select **HR → Doctors → Edit specialty** for Dr. Temuulen Dorj. Save, then switch back to Dentist in the same session.
+
 Quit and reopen to change modes. Closing the dentist sample discards its temporary database. Export any practice files you need before quitting.
 
 | Mode | What opens | Requirements |
@@ -12,6 +14,18 @@ Quit and reopen to change modes. Closing the dentist sample discards its tempora
 | Offline admin demo | Separate administrator practice view. Its browser storage belongs to this app on this Mac. | No Python, Flutter installation or clinic server needed. |
 | This Mac | A separate test clinic stored under your Mac account. Set up an administrator on first use. | Python 3.11 or later, installed from [python.org](https://www.python.org/downloads/macos/) or Homebrew. |
 | Join clinic | The shared clinic on your selected main PC. | Python 3.11 or later, a trusted connection file and access to the same clinic network. |
+
+Settings shows the installed desktop build. **Check for updates** reads public GitHub metadata on request. A new commit on main may appear before any Mac download is published. Install the new app manually after you have closed the old one.
+
+## Try Reception in the dentist sample
+
+Click the current role at the top of the Hospital window and choose **Reception** under **Choose a demo role**. Use **More** for tools that do not fit on the bottom bar. Stay in the same sample to switch back to Dentist or Administrator.
+
+1. In **Today**, find **Bilguun Enkh** and select the **10:30 Bridge try-in**. Choose **Check-in QR → Create private link → Open form here**. Enter the fictional number `00000002` and select **Continue → I have arrived**. Note the ticket and close the form. **Queue display → Create TV link → View TV** shows ticket numbers only. Use **Call** to highlight one. Staff check in first-time visitors.
+2. **Consent QR** records a response to wording reviewed by staff before treatment. **Feedback QR** collects one rating after a completed visit. Check **Responses**. Private links expire. The registered number check does not verify identity by SMS. Follow the clinic’s consent process. To test a separate phone or TV, join the main Windows clinic and use a trusted HTTPS connection on its network. The Mac sample previews these pages locally.
+3. Under **Messages**, review reminders, callbacks, delays and waiting list matches. Check the recipient and permission to contact before approving and copying a draft. Delivery is manual. Select **I sent it** only after sending externally and **Patient confirmed** after a reply. Never send fictional messages.
+4. Open **Payments → Check out** for a completed visit. Check existing invoices before creating one. Practice **Record payment** with fictional amounts only. QPay and bank transfers require a reference. The entry moves no money and issues no eBarimt receipt. Review balances in **Outstanding** and totals in **Reports**.
+5. In **Shift handover**, review upcoming visits, cases by dentist, callbacks and day totals. Keep clinical notes and contact details out of the instructions. **Send to next shift** saves a branch snapshot. The incoming receptionist opens **Recent handovers → Confirm received** and checks the current schedule.
 
 ## Join the Windows clinic
 
@@ -51,7 +65,7 @@ These checks do not exercise macOS Cocoa, WebKit or a physical clinic network. O
 The shortcut below takes the verified 0.3.0 universal app archive. It preserves the older native Cocoa code and compiled Flutter assets, installs the new web modules, API and guides, and regenerates the resource seal and ad hoc signatures. Use a new output path. Build with package.cjs above to get the new native Dentist sample button.
 
 ```sh
-node tool/mac/desktop_release.cjs --base /path/to/Oyudent-Hospital-0.3.0-macOS-universal.zip --out Hospital-1.0.1.zip
-node tool/mac/desktop_release.cjs --base /path/to/Oyudent-Hospital-0.3.0-macOS-universal.zip --out Hospital-1.0.1.zip --verify
-python3 tool/mac/check_bundle.py Hospital-1.0.1.zip --pairing
+node tool/mac/desktop_release.cjs --base /path/to/Oyudent-Hospital-0.3.0-macOS-universal.zip --out Hospital-1.1.0.zip
+node tool/mac/desktop_release.cjs --base /path/to/Oyudent-Hospital-0.3.0-macOS-universal.zip --out Hospital-1.1.0.zip --verify
+python3 tool/mac/check_bundle.py Hospital-1.1.0.zip --pairing
 ```

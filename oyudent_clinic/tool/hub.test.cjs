@@ -56,7 +56,7 @@ test('station routing preserves original patient portal, invitation and Flutter 
  }
  for(const s of ['?portal=1','?invite=synthetic','?doctor-invitation=x'])assert.deepEqual(route(s),['flutter_bootstrap.js']);
  assert.deepEqual(route('?station=local',true),['flutter_bootstrap.js']);
- for(const s of ['','?station=main','?station=join','?station=passports','?chair=1'])assert.deepEqual(route(s),['hub/qr.js','hub/ops.js','hub/model.js','hub/studies.js','hub/studios.js','hub/passports.js','hub/directory.js','hub/launcher.js','hub/renderer.js','hub/scene.js','hub/lab-qr.js','hub/chairs.js','hub/equipment.js','hub/care.js','hub/supply.js','hub/receipt-qr.js','hub/finance-reports.js','hub/taxes.js','hub/finance.js','hub/doctors.js','hub/hr.js','hub/floors.js','hub/layout-editor.js','hub/intake.js','hub/frontdesk.js','hub/reporting.js','hub/handover.js','hub/desk-shift.js','hub/app.js']);
+ for(const s of ['','?station=main','?station=join','?station=passports','?chair=1'])assert.deepEqual(route(s),['hub/qr.js','hub/ops.js','hub/model.js','hub/studies.js','hub/studios.js','hub/passports.js','hub/directory.js','hub/launcher.js','hub/renderer.js','hub/scene.js','hub/lab-qr.js','hub/chairs.js','hub/equipment.js','hub/care.js','hub/supply.js','hub/receipt-qr.js','hub/finance-reports.js','hub/taxes.js','hub/finance.js','hub/doctors.js','hub/hr.js','hub/floors.js','hub/layout-editor.js','hub/intake.js','hub/frontdesk.js','hub/reporting.js','hub/handover.js','hub/desk-shift.js','hub/reception.js','hub/desk-flow.js','hub/desk-payments.js','hub/desk-public.js','hub/version.js','hub/app.js']);
 });
 function ui(role,monitor){
  // Run the shipped controllers against an event fixture, without a browser.
@@ -113,6 +113,7 @@ function ui(role,monitor){
     if(role==='doctor'||role==='admin')responses.state.dentalSources=[{visit:1,id:2},{visit:21,id:1}];
    }
    if(monitor){
+    if(monitor.specialties)clinic.doctors.forEach((d,i)=>d.specialty=monitor.specialties[i]||'');
     responses.state.equipmentAvailable=['admin','doctor','lab'].includes(role);
     if(monitor.services){
      // Simulate a host that advertises both services to verify the client role guards independently.
@@ -155,6 +156,29 @@ async function signedIn(role,monitor){
  assert.ok(app.nodes.workspace,app.nodes.signinError.textContent);
  return app;
 }
+test('the dock launches the current dentist’s studio without attaching a patient or losing chart tools',async()=>{
+ const log=Object.assign([],{specialties:['Orthodontics','Cosmetic dentistry']});
+ const {nodes,click,view,w}=await signedIn('doctor',log);
+ const calls=[];
+ w.OyudentStudios.action=async(ctx,a,id,name)=>calls.push([a,id,name]);
+ assert.match(nodes.desk.innerHTML,/data-do="specialty"[^>]+title="Ortho Studio"/);
+ await click('nav','studios');
+ assert.doesNotMatch(view(),/data-do="studio" data-id="ortho"/);
+ assert.match(view(),/data-do="studio" data-id="smile"/);
+ await click('specialty','smile');
+ await click('patient',2);await click('tab','files');
+ assert.match(view(),/data-do="caseStudio" data-id="ortho"/);
+ await click('specialty','specialty');
+ assert.deepEqual(calls,[['studio','ortho',''],['studio','ortho','']]);
+ log.specialties[0]='Гоо сайхны шүдний эмчилгээ';await click('refresh');
+ await click('specialty','specialty');
+ assert.deepEqual(calls[2],['studio','smile','']);
+ log.specialties[0]='General dentistry';await click('refresh');
+ assert.doesNotMatch(nodes.desk.innerHTML,/data-do="specialty"/);
+ await click('specialty','specialty');
+ assert.equal(calls.length,3);
+ await click('nav','studios');assert.match(view(),/data-do="studio" data-id="ortho"/);
+});
 test('the front desk handles check-out, sources are clinician-only and reports are admin-only',async()=>{
  for(const role of ['admin','reception','doctor','lab','billing','stock']){
   const log=Object.assign([],{desk:true});
@@ -483,7 +507,8 @@ test('demo dashboard, chart, files, billing, navigation, translation and treatme
  await click('nav','assistants');assert.match(view(),/Branch summary/);
  await click('nav','studios');assert.match(view(),/Smile AI/);
  await click('language');assert.match(view(),/Хоршилтын хавтгай/);assert.match(view(),/Шөнийн капп/);
- await click('nav','settings');assert.match(view(),/1\.0\.1/);assert.ok(nodes.sync);
+ await click('nav','settings');assert.match(view(),/data-build="installed"/);
+ assert.match(view(),/data-build="check"/);assert.match(view(),/data-do="refresh"/);assert.ok(nodes.sync);
 });
 test('remote edits in the same demo cannot silently replace a stale chart, names are escaped',async()=>{
  const {data,view,click}=ui(),other=M.decode(data.get(M.key));other.patients[1].name='<img src=x onerror=malicious()>';

@@ -62,6 +62,10 @@ class Scheduling(HospitalFixture):
         self.request('POST', 'branch', self.owner, {'name': 'Separate branch'})
         state = self.state(branch=2)
         state['clinic']['visits'].append(seed()['visits'][0])
+        # A shared patient cannot be in two branches at once. Room and roster IDs are local.
+        with self.denied(409):
+            self.save(state, branch=2)
+        state['clinic']['visits'][0]['patient'] = 2
         self.save(state, branch=2)
         self.assertEqual(len(self.state(branch=2)['clinic']['visits']), 1)
 

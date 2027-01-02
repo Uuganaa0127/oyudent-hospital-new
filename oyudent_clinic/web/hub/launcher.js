@@ -3,6 +3,11 @@
 ((root)=>{
 'use strict';
 const glyphs={
+ deskPayments:'M3 5h18v14H3zM3 10h18M7 15h4M15 15h2',
+ deskMessages:'M3 4h18v13H9l-5 4v-4H3zM7 9h10M7 13h6',
+ deskShift:'M5 5h14v16H5zM9 3h6v4H9zM8 12h8M8 16h5',
+ deskReports:'M4 3v17h17M8 15v-4m5 4V5m5 10V8',
+ ortho:'M2 11q10 4 20 0M3 8l4 1v6l-4-1zM10 10h4v6h-4zM21 8l-4 1v6l4-1zM4 4q8 4 16 0M4 18q8 4 16 0',
  frontdesk:'M3 16h18M4 20h16M6 16v-2a6 6 0 1 1 12 0v2M12 8V4m-2 0h4',
  reporting:'M5 21h14V8l-5-5H5zM14 3v5h5M8 12h5m-5 4h3m3-1 1.5 1.5 2.5-3',
  more:'M5 12h.01m6.99 0h.01m6.99 0h.01M5 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2M19 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2',
@@ -26,7 +31,26 @@ const glyphs={
  files:'M3 6q0-2 2-2h5l2 3h7q2 0 2 2v9q0 2-2 2H5q-2 0-2-2Z',
  plans:'M9 4H5v17h14V4h-4M9 2h6v4H9zM9 11h6m-6 5h5'
 };
-function workspace(role,linked,tabs,T,hasEquipment=false,hasCare=false,hasSupply=false,hasFinance=false,hasHR=false,hasDesk=false,hasReporting=false){
+// A specialty selects a shortcut, never a permission. Keep free-form profiles usable.
+const shortcuts=[
+ {id:'ortho',icon:'ortho',label:['Ortho Studio','Гажиг заслын студи'],name:['Orthodontics','Гажиг засал'],
+  match:/^(?:ortho|orthodontics?|orthodontist|orthodontology|(?:шүдний |нүүр амны )?гажиг зас(?:ал|лын))(?: |$)/u},
+ {id:'cad',icon:'cad',label:['Oyudent CAD','Oyudent CAD'],name:['Prosthodontics','Согог засал'],
+  match:/^(?:prostho|prosthodontics?|prosthodontist|restorative|(?:шүдний |нүүр амны )?согог зас(?:ал|лын)|шүд сэргээх|нөхөн сэргээх)(?: |$)/u},
+ {id:'jaw',icon:'camera',label:['Jaw Studio','Эрүүний хөдөлгөөн'],name:['TMJ / TMD','Эрүүний үе'],
+  match:/^(?:tmj|tmd|temporomandibular|gnathology|gnathologist|(?:чамархай )?эрүүний үе(?:ний)?)(?: |$)/u},
+ {id:'smile',icon:'smile',label:['Smile AI','Инээмсэглэл AI'],name:['Cosmetic dentistry','Гоо сайхны шүдний эмчилгээ'],
+  match:/^(?:cosmetic|aesthetic|esthetic|smile design|(?:шүдний )?гоо сайх(?:ан|ны))(?: |$)/u}
+];
+function specialtyShortcut(value){
+ if(typeof value!=='string')return null;
+ const normalized=value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+ return shortcuts.find(s=>s.match.test(normalized))||null;
+}
+function specialtyOptions(T){
+ return [T('General dentistry','Ерөнхий шүдний эмчилгээ'),...shortcuts.map(s=>T(...s.name))];
+}
+function workspace(role,linked,tabs,T,hasEquipment=false,hasCare=false,hasSupply=false,hasFinance=false,hasHR=false,hasDesk=false,hasReporting=false,specialty='',receptionTools=false){
  const titles={
   admin:T('Clinic overview','Эмнэлгийн тойм'),doctor:T('Dentist','Шүдний эмч'),
   reception:T('Reception','Хүлээн авах'),billing:T('Finance','Санхүү'),
@@ -34,10 +58,18 @@ function workspace(role,linked,tabs,T,hasEquipment=false,hasCare=false,hasSupply
  };
  const admin=role==='admin',clinical=admin||role==='doctor'&&!!linked,desk=admin||role==='reception';
  const allowed=clinical||desk||['billing','stock','lab'].includes(role);
- const names={overview:T('Home','Нүүр')};
- if(desk&&hasDesk)names.frontdesk=T('Front desk','Хүлээн авах');
+ const liveDesk=desk&&hasDesk&&receptionTools,deskOnly=liveDesk&&!admin;
+ const names=deskOnly?{}:{overview:T('Home','Нүүр')};
+ if(desk&&hasDesk)names.frontdesk=deskOnly?T('Today','Өнөөдөр'):T('Front desk','Хүлээн авах');
  if(clinical||desk||role==='billing')names.patients=T('All patients','Бүх үйлчлүүлэгч');
- if(desk||clinical)names.appointments=T('Schedule','Хуваарь');
+ if(desk||clinical)names.appointments=deskOnly?T('Booking','Цаг захиалга'):T('Schedule','Хуваарь');
+ if(liveDesk){
+  names.deskPayments=deskOnly?T('Payments','Төлбөр'):T('Checkout','Тооцоо');
+  names.deskMessages=T('Messages','Зурвас');
+  names.deskReports=T('Reports','Тайлан');
+ }
+ const shortcut=role==='doctor'&&clinical?specialtyShortcut(specialty):null;
+ if(shortcut)names.specialty=T(...shortcut.label);
  if(admin&&hasReporting)names.reporting=T('Health reports','ЭМ тайлан');
  if(clinical)names.studios=T('Dental studios','Шүдний студи');
  if(clinical||role==='lab')names.passports=T('Passports','Паспорт');
@@ -68,22 +100,27 @@ function workspace(role,linked,tabs,T,hasEquipment=false,hasCare=false,hasSupply
  if(names.frontdesk)names.deskShift=T('Shift handover','Ээлж хүлээлцэх');
  if(admin)names.assistants=T('Branch summary','Салбарын тойм');
  names.settings=T('Settings','Тохиргоо');
- return {names,departments:own,title:allowed?titles[role]:names.overview,
+ return {names,departments:own,deskOnly,title:allowed?titles[role]:names.overview,
+  studioId:shortcut?.id,studioIcon:shortcut?.icon,
   badge:admin?T('Administrator','Удирдлага'):titles[role]||'',
   navIcon:own.length===1?departments[own[0]][1]:'operations'};
 }
 function dock(model,section,width,{E,T},icon){
  // Nested destinations keep their parent active without adding a second menu entry.
- const parents=model.names.frontdesk?{supply:'frontdesk',deskShift:'frontdesk'}:{};
+ const parents=model.names.frontdesk&&!model.names.deskMessages?{supply:'frontdesk',deskShift:'frontdesk'}:{};
  const active=parents[section]||section;
  const keys=Object.keys(model.names).filter(k=>k!=='settings'&&!Object.hasOwn(parents,k));
- const limit=Math.max(4,Math.floor((width-44)/113));
- const priority=['overview','frontdesk','patients','appointments','reporting','finance','hr','studios','equipment','care','supply','operations'];
+ const limit=Math.min(model.deskOnly?6:Infinity,Math.max(4,Math.floor((width-44)/113)));
+ const priority=model.deskOnly?['frontdesk','appointments','patients','deskPayments','deskMessages','deskShift','supply','deskReports']:
+  model.studioId?['overview','patients','specialty','appointments','studios','operations']:
+  ['overview','frontdesk','patients','appointments','reporting','finance','hr','studios','equipment','care','supply','operations'];
  const compact=keys.length>limit;
  const primary=compact?Array.from(new Set([...priority.filter(k=>keys.includes(k)),...keys])).slice(0,limit-1):keys;
- const overflow=keys.filter(k=>!primary.includes(k));
+ const overflow=[...new Set([...(model.deskOnly?priority:[]),...keys])].filter(k=>keys.includes(k)&&!primary.includes(k));
  const item=k=>{
   const label=E(model.names[k]),selected=active===k;
+  if(k==='specialty')return '<button type="button" data-do="specialty" data-id="specialty" aria-haspopup="dialog" title="'+label+'">'+
+   icon(model.studioIcon)+'<span>'+label+'</span></button>';
   return '<button type="button" data-do="nav" data-id="'+k+'" title="'+label+'"'+
    (selected?' aria-current="page"':'')+'>'+icon(k==='operations'?model.navIcon:k==='finance'?'billing':k==='hr'?'workforce':k)+'<span>'+label+'</span></button>';
  };
@@ -109,7 +146,7 @@ function home(model,ctx,icon){
  return '<div class="home-title hospital-hero"><div><p>'+E(today)+'</p><h1>'+E(model.title)+'</h1></div>'+
   (quick?'<div class="quick-actions">'+quick+'</div>':'')+'</div>'+services;
 }
-const api={workspace,home,glyphs,dock};
+const api={workspace,home,glyphs,dock,specialtyShortcut,specialtyOptions};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 else root.OyudentLauncher=api;
 })(globalThis);

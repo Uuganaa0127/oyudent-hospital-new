@@ -19,6 +19,21 @@ import time
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
+def desktop_version():
+    # A joined workstation serves its own UI. Report the main server build separately.
+    try:
+        data = json.loads((Path(__file__).resolve().parent.parent / 'web' / 'version.json').read_bytes())
+        if (isinstance(data, dict) and data.get('app_name') == 'oyudent_clinic'
+                and re.fullmatch(r'\d+\.\d+\.\d+', str(data.get('version')))
+                and re.fullmatch(r'\d+', str(data.get('build_number')))):
+            return {key: data[key] for key in ('app_name', 'version', 'build_number')}
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+DESKTOP_VERSION = desktop_version()
+
 # The clinical "care" and "lab" scopes cover plans and case orders. They do
 # not grant access to machine status, service plans or the lab floor.
 EQUIPMENT_ROLES = ('admin', 'lab')
@@ -220,6 +235,8 @@ def backup(database, destination):
             copy.execute('PRAGMA secure_delete=ON')
             with copy:
                 copy.execute('DELETE FROM sessions')
+                if copy.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='desk_links'").fetchone():
+                    copy.execute('DELETE FROM desk_links')
                 # A scope is assigned only on successful attachment to a
                 # record. Pending phone handoffs themselves are memory-only.
                 copy.execute('DELETE FROM files WHERE scope IS NULL')
@@ -247,6 +264,47 @@ def snapshot(db,branch):
     check(record, 'Unknown branch.',404)
     rev,shared=db.execute("SELECT rev,shared FROM settings WHERE id=1").fetchone()
     return rev,normalize({**json.loads(record[0]),**json.loads(shared)})
+
+
+def waiting_calls(db, branch, visits, doctor_id=None):
+    """Arrival notifications contain visit IDs only, scoped to this branch and doctor."""
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='desk_calls'").fetchone():
+        return {}
+    waiting = {v['id'] for v in visits if v['stage']=='arrived' and not v.get('startedAt')
+               and (not doctor_id or v['dentist']==doctor_id)}
+    return {str(visit):('seen' if seen else 'sent') for visit,seen in db.execute(
+        'SELECT visit,seen FROM desk_calls WHERE branch=?', (branch,)) if visit in waiting}
+
+
+def available_dentists(db, branch):
+    """Only roster IDs of approved, enabled accounts in this clinic."""
+    return [r[0] for r in db.execute("""SELECT DISTINCT d.doctor_id FROM doctor_requests d
+        JOIN accounts a ON a.user=d.user AND a.branch=d.branch
+        WHERE d.branch=? AND d.status='approved' AND a.active=1 AND a.role='doctor'
+        ORDER BY d.doctor_id""", (branch,))]
+
+
+def page_dentist(db, who, branch, doctor_id, body):
+    check(isinstance(body,dict) and set(body)=={'action','visit','revision'}, 'Check the waiting visit.')
+    action, visit = body['action'], number(body['visit'])
+    send = action=='send' and who['role'] in ('admin','reception')
+    check(send or (action=='seen' and doctor_id), 'You cannot send or receive this alert.',403)
+    revision, data = snapshot(db,branch)
+    check(number(body['revision'])==revision, 'Refresh the queue and try again.',409)
+    row=next((v for v in data['visits'] if v['id']==visit and (send or v['dentist']==doctor_id)),None)
+    check(row and row['stage']=='arrived' and not row.get('startedAt'), 'This visit is no longer waiting.',409)
+    db.execute("""CREATE TABLE IF NOT EXISTS desk_calls (
+        branch INTEGER, visit INTEGER, seen INTEGER DEFAULT 0, PRIMARY KEY(branch,visit))""")
+    if send:
+        check(row['dentist'] in available_dentists(db,branch),
+            'No linked dentist login. Contact the team directly.',409)
+        change=db.execute('INSERT OR IGNORE INTO desk_calls(branch,visit) VALUES(?,?)',(branch,visit))
+    else:
+        change=db.execute('UPDATE desk_calls SET seen=1 WHERE branch=? AND visit=? AND seen=0',(branch,visit))
+    if change.rowcount:
+        db.execute('UPDATE settings SET rev=rev+1 WHERE id=1')
+        audit(db,who['user'],branch,f'Waiting visit {visit} · {action}')
+    return {'revision':revision+int(bool(change.rowcount))}
 
 def account(db,data,role,branch,patient):
     user=text(data.get('user')).strip()
@@ -969,6 +1027,12 @@ def save(db,branch,who,body,doctor_id):
         check(all(d['room']==before[d['id']]['room'] for d in updated['doctors']),
               'Change chair assignments in Schedule → 3D chairs → Edit layout.',409)
     validate(updated,old)
+    if 'visits' in changed and db.execute('SELECT 1 FROM branches WHERE id<>?',(branch,)).fetchone():
+        if __package__:
+            from . import desk_flow
+        else:
+            import desk_flow
+        desk_flow.check_shared_patient(db,branch,updated['visits'],old['visits'])
     db.execute("UPDATE branches SET data=? WHERE id=?",
                (json.dumps({k:v for k,v in updated.items() if k not in SHARED}),branch))
     db.execute("UPDATE settings SET rev=rev+1,shared=? WHERE id=1",
@@ -1167,6 +1231,12 @@ def api(db,method,path,headers,body,phone=None,*,fiscal=False):
 
 def dispatch(db,method,path,headers,body,phone=None,*,fiscal=False):
     route=method+' '+path
+    if route=='POST desk-submit':
+        if __package__:
+            from . import desk_public
+        else:
+            import desk_public
+        return desk_public.submit(db,body)
     if route=='GET status':
         return {'setup':not db.execute("SELECT 1 FROM accounts LIMIT 1").fetchone()}
     if route in ('POST doctor-invitation/preview', 'POST doctor-invitation/respond'):
@@ -1208,6 +1278,12 @@ def dispatch(db,method,path,headers,body,phone=None,*,fiscal=False):
     check(db.execute("SELECT 1 FROM branches WHERE id=?",(branch,)).fetchone(),'Unknown branch.',404)
     if route=='GET revision':
         return {'revision':db.execute('SELECT rev FROM settings WHERE id=1').fetchone()[0]}
+    if route=='POST desk-links':
+        if __package__:
+            from . import desk_public
+        else:
+            import desk_public
+        return desk_public.staff(db,body,who,branch)
     if path=='doctor-requests' or path.startswith('doctor-requests/'):
         check(role in ('admin','doctor'),'Only administrators and doctors can access doctor requests.',403)
         return request_module().staff_requests(db,method,path,body,who,branch)
@@ -1217,7 +1293,11 @@ def dispatch(db,method,path,headers,body,phone=None,*,fiscal=False):
     if route=='GET state':
         rev,data=snapshot(db,branch)
         monitor=can_monitor and equipment_available()
-        return dict(revision=rev,doctorId=doctor_id,clinic=visible(data,role,who['patient'],doctor_id),
+        return dict(revision=rev,desktopVersion=DESKTOP_VERSION,doctorId=doctor_id,clinic=visible(data,role,who['patient'],doctor_id),
+          receptionAvailable=role in ('admin','reception') and all(Path(__file__).with_name(name).is_file()
+             for name in ('desk_flow.py','desk_payments.py','desk_public.py','desk_public.html')),
+          reachableDentists=available_dentists(db,branch) if admin or role=='reception' else [],
+          waitingCalls=waiting_calls(db,branch,data['visits'],doctor_id) if admin or role=='reception' or doctor_id else {},
           floors=floor_module().visible(db,branch,data,role,doctor_id),
           deskAvailability=desk_availability(data) if role in ('admin','reception') else [],
           **dental_review(db,branch,data,role,doctor_id),
@@ -1232,6 +1312,24 @@ def dispatch(db,method,path,headers,body,phone=None,*,fiscal=False):
           branches=[dict(r) for r in db.execute('SELECT id,name FROM branches WHERE id=? OR ? ORDER BY id',(branch,admin))],
           events=[dict(r) for r in db.execute('SELECT date,user,action FROM events WHERE branch=? ORDER BY id DESC LIMIT 40',(branch,))] if admin else [])
     check(role!='doctor' or doctor_id,'Approve your doctor invitation first.',403)
+    if route=='POST desk-page':
+        return page_dentist(db,who,branch,doctor_id,body)
+    if path in ('desk-payments','desk-balances','desk-flow'):
+        check(admin or role=='reception','Reception access required.',403)
+        check(method in ('GET','POST') and (path!='desk-balances' or method=='GET'),'Unsupported action.',405)
+        if path=='desk-flow':
+            if __package__:
+                from . import desk_flow
+            else:
+                import desk_flow
+            return desk_flow.staff(db,method,body,who,branch)
+        if __package__:
+            from . import desk_payments
+        else:
+            import desk_payments
+        if path=='desk-balances':
+            return desk_payments.balances(db,who,branch)
+        return desk_payments.staff(db,method,body,who,branch)
     if route=='POST dental-source':
         return save_dental_source(db,branch,who,doctor_id,body)
     if path=='floorplans':
@@ -1360,6 +1458,8 @@ def dispatch(db,method,path,headers,body,phone=None,*,fiscal=False):
         changed=db.execute("UPDATE accounts SET active=? WHERE user=?",(int(body['active']),name))
         check(changed.rowcount==1,'Unknown account.',404)
         db.execute("DELETE FROM sessions WHERE user=? COLLATE NOCASE",(name,))
+        if not body['active'] and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='desk_links'").fetchone():
+            db.execute("DELETE FROM desk_links WHERE issuer=? COLLATE NOCASE", (name,))
         audit(db,user,branch,('Enabled ' if body['active'] else 'Disabled ')+name)
     else:raise Problem('Unknown action.',404)
     db.execute('UPDATE settings SET rev=rev+1 WHERE id=1')
@@ -1385,11 +1485,21 @@ class Handler(BaseHTTPRequestHandler):
     def handle_request(self):
         try:
             check(self.headers.get('Host')=='127.0.0.1:'+str(self.server.server_port),'Local requests only.',403)
-            check(self.headers.get('Origin') in (None,*getattr(self.server,'local_origins',('http://127.0.0.1:8791','http://localhost:8791'))),
+            loopback='http://127.0.0.1:'+str(self.server.server_port)
+            check((self.path=='/api/desk-submit' and self.headers.get('Origin')==loopback) or
+                  self.headers.get('Origin') in (None,*getattr(self.server,'local_origins',('http://127.0.0.1:8791','http://localhost:8791'))),
                   'Open the Flutter web app at http://127.0.0.1:8791.',403)
             check(self.path.startswith('/api/'))
+            if self.path=='/api/desk-screen' and self.command=='GET':
+                if __package__:
+                    from . import desk_public
+                else:
+                    import desk_public
+                return desk_public.page(self)
             if self.command=='OPTIONS':return self.respond(200,{})
             length=int(self.headers.get('Content-Length',0))
+            if self.path=='/api/desk-submit':
+                check(length<=16384,'Response too large.',413)
             check(0<=length<=(MAX_FILE if self.path=='/api/blob' else 16*1024**2),'File or record too large.',413)
             payload=self.rfile.read(length)
             if self.path!='/api/blob':
@@ -1402,6 +1512,9 @@ class Handler(BaseHTTPRequestHandler):
                     else: db.execute('BEGIN')
                     answer=api(db,self.command,self.path[5:],self.headers,payload,getattr(self.server,'phone',None),
                                fiscal=bool(getattr(self.server,'fiscal',False) and self.client_address[0]=='127.0.0.1'))
+                    if self.path=='/api/desk-links' and 'token' in answer:
+                        origin=getattr(getattr(self.server,'phone',None),'origin',None) or loopback
+                        answer['url']=origin+'/api/desk-screen#'+answer.pop('token')
                     if self.command=='GET' and self.path=='/api/passports':
                         # Only the host can select the read-only certificate listener.
                         origin = getattr(self.server, 'passport_origin', None)

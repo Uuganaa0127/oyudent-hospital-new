@@ -38,13 +38,13 @@ if(skip||sessionStorage.getItem('oyudent.classic')==='yes'){
  },{once:true});
  script('flutter_bootstrap.js'); return;
 }
-for(const name of ['style','ops','passports','directory','launcher','chairs','equipment','care','supply','hospital','finance','finance-reports','taxes','doctors','hr','floors','layout-editor','intake','frontdesk','reporting','handover','desk-shift']){
+for(const name of ['style','ops','passports','directory','launcher','chairs','equipment','care','supply','hospital','finance','finance-reports','taxes','doctors','hr','floors','layout-editor','intake','frontdesk','reporting','handover','desk-shift','reception','desk-flow','desk-payments','desk-public']){
  const link=document.createElement('link');link.rel='stylesheet';link.href='hub/'+name+'.css';document.head.append(link);
 }
 // Request the shell up front but only execute it after all dependencies loaded.
 const main='hub/app.js',preload=document.createElement('link');
 preload.rel='preload';preload.as='script';preload.href=main;document.head.append(preload);
-const names=['qr','ops','model','studies','studios','passports','directory','launcher','renderer','scene','lab-qr','chairs','equipment','care','supply','receipt-qr','finance-reports','taxes','finance','doctors','hr','floors','layout-editor','intake','frontdesk','reporting','handover','desk-shift'];
+const names=['qr','ops','model','studies','studios','passports','directory','launcher','renderer','scene','lab-qr','chairs','equipment','care','supply','receipt-qr','finance-reports','taxes','finance','doctors','hr','floors','layout-editor','intake','frontdesk','reporting','handover','desk-shift','reception','desk-flow','desk-payments','desk-public','version'];
 let remaining=names.length;
 function ready(){if(--remaining===0&&!failed)script(main)}
 for(const name of names)script('hub/'+name+'.js',ready);

@@ -174,7 +174,7 @@ class HospitalAPI(HospitalFixture):
         self.assertEqual(west['clinic']['tables']['history'][0]['text'], 'Test history')
         self.assertEqual(west['clinic']['visits'], [])
         self.assertNotIn('payments', west['clinic']['tables'])
-        west['clinic']['visits'] = [dict(seed()['visits'][0], minutes=45)]
+        west['clinic']['visits'] = [dict(seed()['visits'][0], minutes=45, start=DAY.replace('09:', '11:'))]
         self.save(west, branch=2)
         self.assertEqual(self.state()['clinic']['visits'][0]['minutes'], 30)
         self.assertEqual(self.state(branch=2)['clinic']['visits'][0]['minutes'], 45)

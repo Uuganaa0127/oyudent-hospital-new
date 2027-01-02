@@ -5,6 +5,7 @@ const os = require("node:os");
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const {execFileSync} = require("node:child_process");
+const {readVersion} = require("../version.cjs");
 const {update,applyOverlay,fromBase} = require("./update_rim.cjs");
 const P = require("./package.cjs");
 
@@ -33,6 +34,17 @@ test("reject case aliases, traversal, local teaching data, private files and lin
     assert.throws(()=>applyOverlay(fakeFiles(),fixture),/Symlinks/);
   }
 });
+test("overlay replaces an old release and rejects a mismatched build number",t=>{
+  const overlay=temporary(t), release=readVersion(), web=P.resources+"web/";
+  const files=new Map([[web+"version.json",Buffer.from('{"version":"0.3.0","build_number":"5"}')]]);
+  fs.writeFileSync(path.join(overlay,"index.html"),"<title>test</title>");
+  const requested=path.join(overlay,"version.json");
+  fs.writeFileSync(requested,JSON.stringify({...release,build_number:"0"}));
+  assert.throws(()=>applyOverlay(new Map(files),overlay),/overlay version must match/);
+  fs.writeFileSync(requested,JSON.stringify(release));
+  applyOverlay(files,overlay);
+  assert.deepEqual(JSON.parse(files.get(web+"version.json")),release);
+});
 test("repackage and verify a local demo fixture on both architectures",t=>{
   const base=process.env.MAC_BASE || "base/Oyudent-Hospital-0.3.0-macOS-universal.zip";
   if(!process.env.MAC_BASE && !fs.existsSync(base)){
@@ -47,8 +59,9 @@ test("repackage and verify a local demo fixture on both architectures",t=>{
   const opts={base,overlay,out};
   const result=update(opts);
   assert.deepEqual(result.architectures.map(x=>x.arch),["x86_64","arm64"]);
-  assert.equal(result.version,"1.0.1");
-  assert.equal(result.build,"9");
+  const release=readVersion();
+  assert.equal(result.version,release.version);
+  assert.equal(result.build,release.build_number);
   assert.deepEqual(result.additions,[index,asset]);
   assert.deepEqual(result.replacements,["jaw/style.css"]);
   assert.equal(update({...opts,verify:true}).sha256,result.sha256);
@@ -56,8 +69,9 @@ test("repackage and verify a local demo fixture on both architectures",t=>{
   // Independently read the zip plus the XML plists, native load commands and
   // signatures. No bundled applications, JavaScript or Python modules are run.
   const py=String.raw`
-import sys,zipfile,plistlib,json,hashlib,struct
-base, updated = (zipfile.ZipFile(p) for p in sys.argv[1:])
+import sys,zipfile,plistlib,json,hashlib,struct,pathlib
+base, updated = (zipfile.ZipFile(p) for p in sys.argv[1:3])
+expected=json.loads(sys.argv[3])
 r='Oyudent Hospital.app/Contents/'
 res=r+'Resources/'
 web=res+'web/'
@@ -65,8 +79,8 @@ exe=r+'MacOS/OyudentHospital'
 info=updated.read(r+'Info.plist')
 seal=updated.read(r+'_CodeSignature/CodeResources')
 metadata=plistlib.loads(info)
-assert (metadata['CFBundleShortVersionString'],metadata['CFBundleVersion'])==('1.0.1','9')
-assert json.loads(updated.read(web+'version.json'))['version']=='1.0.1'
+assert (metadata['CFBundleShortVersionString'],metadata['CFBundleVersion'])==(expected['version'],expected['build_number'])
+assert json.loads(updated.read(web+'version.json'))==expected
 assert updated.getinfo(exe).external_attr>>16==0o100755
 assert updated.testzip() is None
 assert len(set(updated.namelist()))==len(updated.namelist())
@@ -75,7 +89,12 @@ assert routes['/jaw/test-only/']==routes['/jaw/test-only/index.html']
 assert routes['/jaw/test-only/widget.js']=={'mime':'text/javascript','path':'web/jaw/test-only/widget.js'}
 assert all(v['path'].startswith('web/') and res+v['path'] in updated.namelist() for v in routes.values())
 assert updated.read(web+'jaw/style.css')==b'/* synthetic replacement */'
-changed={exe, r+'Info.plist',r+'_CodeSignature/CodeResources',res+'routes.plist',web+'version.json',web+'jaw/style.css',res+'server/hospital.py',res+'docs/MAC-INTEGRATED.md'}
+changed={exe, r+'Info.plist',r+'_CodeSignature/CodeResources',res+'routes.plist',web+'version.json',web+'jaw/style.css'}
+for key,source in json.loads(sys.argv[4]).items():
+    data=pathlib.Path(source).read_bytes()
+    assert updated.read(res+key)==data
+    if res+key in base.namelist() and base.read(res+key)!=data:
+        changed.add(res+key)
 assert {name for name in base.namelist() if base.read(name)!=updated.read(name)}==changed
 for key,data in plistlib.loads(seal)['files2'].items():
     assert data['hash2']==hashlib.sha256(updated.read(r+key)).digest()
@@ -105,7 +124,13 @@ for index,cpu in enumerate([0x1000007,0x100000c]):
         assert code[ptr:ptr+32]==hashlib.sha256(code[start:min(start+4096,limit)]).digest()
         ptr+=32
 `;
-  execFileSync(process.env.PYTHON||"python3",["-I","-B","-c",py,base,out]);
+  const sources={};
+  for(const name of P.scripts)sources['server/'+name]=path.resolve(__dirname,'../../server',name);
+  for(const [name,file] of P.extras)sources['server/'+name]=file;
+  for(const name of ['HOSPITAL-1.md','RIM-ALIGNMENT.md','OPERATIONS.md','PRECISION.md','MAC-INTEGRATED.md'])
+    sources['docs/'+name]=path.resolve(__dirname,'../../',name);
+  execFileSync(process.env.PYTHON||"python3",["-I","-B","-c",py,base,out,JSON.stringify(release),
+    JSON.stringify(sources)]);
   fs.writeFileSync(path.join(overlay,asset),"/* changed since verification */");
   assert.throws(()=>update({...opts,verify:true}),/Modified resource/);
 });

@@ -2,7 +2,9 @@
 const assert=require("node:assert/strict");
 const test=require("node:test");
 const path=require("node:path");
-const {mime,metadata,scripts,resources,extras}=require("./package.cjs");
+const os=require("node:os");
+const {readVersion}=require("../version.cjs");
+const {mime,metadata,scripts,resources,extras,collect}=require("./package.cjs");
 const M=require("./macho.cjs");
 const fs=require("node:fs");
 
@@ -12,6 +14,33 @@ test("Mac refresh includes every current Hospital launcher module",()=>{
   const overlay=require("./desktop_release.cjs").files.filter(f=>f.startsWith("hub/")).map(f=>f.slice(4));
   assert.deepEqual(overlay.sort(),expected);
   for(const file of extras.values())assert.ok(fs.lstatSync(file).isFile(),file);
+});
+
+test("desktop release replaces stale Flutter version metadata without changing the cached shell",t=>{
+  const web=fs.mkdtempSync(path.join(os.tmpdir(),"oyudent-mac-web-"));
+  t.after(()=>fs.rmSync(web,{recursive:true,force:true}));
+  const stale='{"version":"0.0.0","build_number":"1"}';
+  const fixtures={
+    "version.json":stale,
+    "main.dart.js":"/* fixture */",
+    "flutter_bootstrap.js":'{"useLocalCanvasKit":true}',
+    "canvaskit/canvaskit.wasm":"mock",
+    "assets/lib/smile/smile_camera.html":"<title>sample</title>",
+    "assets/project-chats/01-Hospital-home.md":"sample"
+  };
+  for(const [relative,data] of Object.entries(fixtures)){
+    const file=path.join(web,relative);
+    fs.mkdirSync(path.dirname(file),{recursive:true});
+    fs.writeFileSync(file,data);
+  }
+  const {files,info,routes,release}=collect(web),expected=readVersion();
+  assert.deepEqual(release,expected);
+  assert.deepEqual(JSON.parse(files.get(resources+"web/version.json")),expected);
+  assert.ok(info.includes("<key>CFBundleShortVersionString</key><string>"+expected.version+"</string>"));
+  assert.ok(info.includes("<key>CFBundleVersion</key><string>"+expected.build_number+"</string>"));
+  assert.deepEqual(routes["/version.json"],{path:"web/version.json",mime:"application/json"});
+  assert.equal(routes["/hub/version.js"].path,"web/hub/version.js");
+  assert.equal(fs.readFileSync(path.join(web,"version.json"),"utf8"),stale);
 });
 
 test("the public demo asset filter rejects private keys, records and foreign scans",()=>{

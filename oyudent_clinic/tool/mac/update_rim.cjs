@@ -4,6 +4,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const {parseArgs} = require("node:util");
+const {readVersion} = require("../version.cjs");
 const M = require("./macho.cjs");
 const P = require("./package.cjs");
 const {check} = M;
@@ -13,7 +14,6 @@ const web = P.resources + "web/";
 const versionKey = web + "version.json";
 const mapKey = P.resources + "routes.plist";
 const oldVersion = {app_name:"oyudent_clinic",version:"0.3.0",build_number:"5",package_name:"oyudent_clinic"};
-const release = {...oldVersion,version:"1.0.1",build_number:"9"};
 
 // Enumerate only the pinned archive. The original strict reader also checks
 // ZIP permissions, names, CRCs, lengths and local/central record agreement.
@@ -52,7 +52,7 @@ function routeMap(files) {
   return {data:M.plist(routes),count:Object.keys(routes).length};
 }
 
-function applyOverlay(files, folder) {
+function applyOverlay(files, folder, release=readVersion()) {
   const names = new Map(), additions = [], replacements = [];
   function reserve(rel, isDirectory) {
     const parts = rel.split("/");
@@ -81,8 +81,8 @@ function applyOverlay(files, folder) {
       const data = fs.readFileSync(file), key = web+rel;
       if (key === versionKey) {
         const requested = JSON.parse(data);
-        check(Object.keys(requested).length===4 && Object.keys(release).every(k=>requested[k]===release[k]),
-          "The overlay version must match 1.0.1+9.");
+        check(Object.keys(requested).length===Object.keys(release).length && Object.keys(release).every(k=>requested[k]===release[k]),
+          "The overlay version must match "+release.version+"+"+release.build_number+".");
         continue;
       }
       if (files.get(key)?.equals(data)) continue;
@@ -126,7 +126,8 @@ function update({base=source,overlay="overlay",out,verify=false}) {
   check(out && out.toLowerCase().endsWith(".zip"), "Choose an --out filename ending in .zip.");
   check(verify || !fs.existsSync(out), "Choose a fresh output filename.");
   const {native,files}=fromBase(base);
-  const changes=applyOverlay(files,overlay);
+  const release=readVersion();
+  const changes=applyOverlay(files,overlay,release);
   const api=P.resources+"server/hospital.py";
   check(files.has(api),"Missing bundled clinic API");
   for(const script of P.scripts){

@@ -139,7 +139,7 @@ def seed(path, password, *, full=False):
             clinic['doctors'] = [dict(id=key, name=name, room=room) for key, name, room in (
                 ('anu', 'Dr. Anu Bold', 'Chair 1'), ('bold', 'Dr. Bold Ganbat', 'Chair 2'),
                 ('saraa', 'Dr. Saraa Enkh', 'Chair 3'))]
-            clinic['catalog'][0].update(name='Consultation', category='General')
+            clinic['catalog'][0].update(name='Consultation', category='General', price=30000)
             clinic['catalog'].append(dict(id=6, name='Cleaning', category='Preventive', minutes=45, price=0))
             for p, name in zip(clinic['patients'], ['Ariunaa Bold', 'Bilguun Enkh', 'Nomin Ganbaatar', 'Tenuun Bat']):
                 p['name'] = name
@@ -148,7 +148,8 @@ def seed(path, password, *, full=False):
         for role in ('lab', 'reception', 'billing', 'stock'):
             call('account', dict(user=role, role=role, branch=1, password=password), admin)
         lab = call('login', dict(user='lab', password=password))['token']
-        code = call('doctor-requests', dict(user='dentist', name='Dr. Temuulen Dorj' if full else 'Dr. Example'), admin)['code']
+        code = call('doctor-requests', dict(user='dentist', name='Dr. Temuulen Dorj' if full else 'Dr. Example',
+                                            specialty='Orthodontics' if full else ''), admin)['code']
         clinician = call('doctor-invitation/respond', dict(code=code, password=password, decision='approved'))['doctorId']
         if full:
             state = call('state', token=admin)
@@ -170,6 +171,9 @@ def seed(path, password, *, full=False):
                                                   start=f'{today}T{slot}:00.000', minutes=minutes, stage='booked'))
         if full:
             yesterday = str(today-timedelta(days=1))+'T'
+            # A prior completed appointment allows returning-patient QR tests at any time of day.
+            state['clinic']['visits'].append(dict(id=9,patient=2,dentist='anu',service='Consultation',
+                start=yesterday+'09:00:00.000',minutes=30,stage='booked'))
             # The reception sample exercises both sides of an internal handover.
             early_visit = datetime.now().hour >= 9
             state['clinic']['visits'].append(dict(id=7,patient=3,dentist='saraa',service='Consultation',
@@ -184,12 +188,13 @@ def seed(path, password, *, full=False):
         call('save', state, reception)
         state = call('state', token=reception)
         if full:
+            next(v for v in state['clinic']['visits'] if v['id']==9).update(stage='arrived',checkedInAt=yesterday+'08:55:00.000')
             next(v for v in state['clinic']['visits'] if v['id']==6).update(stage='cancelled',missed=True)
             next(v for v in state['clinic']['visits'] if v['id']==5).update(stage='arrived',checkedInAt=yesterday+'10:56:00.000')
             if early_visit:
                 next(v for v in state['clinic']['visits'] if v['id']==8).update(stage='arrived',checkedInAt=f'{today}T08:25:00.000')
         first = state['clinic']['visits'][0]
-        arrival = min(datetime.now(), datetime.fromisoformat(first['start']) - timedelta(minutes=10))
+        arrival = max(datetime.combine(today, datetime.min.time()), datetime.now() - timedelta(minutes=17))
         first.update(stage='arrived', checkedInAt=arrival.isoformat(timespec='milliseconds'))
         call('save', state, reception)
         call('logout', {}, reception)
@@ -200,6 +205,10 @@ def seed(path, password, *, full=False):
             if early_visit:
                 next(v for v in state['clinic']['visits'] if v['id']==8).update(stage='finished',
                     startedAt=f'{today}T08:30:00.000',endedAt=f'{today}T08:50:00.000')
+            call('save', state, admin)
+            state = call('state', token=admin)
+            next(v for v in state['clinic']['visits'] if v['id']==9).update(stage='finished',
+                startedAt=yesterday+'09:00:00.000',endedAt=yesterday+'09:25:00.000')
             call('save', state, admin)
             # An explicitly fictional source draft for the front desk handoff.
             state = call('state', token=doctor)
@@ -238,6 +247,7 @@ def seed(path, password, *, full=False):
         if full:
             sample_services(call, path, admin, lab, today)
             sample_hr(call, admin, clinician, today)
+            call('branch', dict(name='Garden clinic · Demo'), admin)
         for token in (admin, lab, doctor):
             call('logout', {}, token)
         return ids[0]

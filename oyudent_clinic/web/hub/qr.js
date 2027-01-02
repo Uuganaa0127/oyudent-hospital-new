@@ -1,4 +1,4 @@
-// Public phone and certificate URLs only. Byte mode, mask 0, 4-module margin.
+// Phone, certificate and expiring front desk URLs. Byte mode, mask 0, 4-module margin.
 // Version 3-L (55 data + 15 parity) or 4-L (80 + 20), both single block.
 (function(root){
 'use strict';
@@ -35,10 +35,11 @@ function codewords(value,capacity,ecc){
   return data.concat(parity);
 }
 function matrix(url){
-  // Display a manual link for long hostnames. Never encode a pairing code,
-  // query, user information, patient name or fragment in the symbol.
+  // The desk page alone accepts an opaque capability in its fragment.
+  // Never encode a pairing code, query, user information or patient name.
   if(typeof url!=='string'||url.length>78||
-     !/^https?:\/\/[a-zA-Z0-9.\-\[\]:]+\/(?:phone|p\/[A-Za-z0-9_-]{22})$/.test(url))return null;
+     !/^https?:\/\/[a-zA-Z0-9.\-\[\]:]+\/(?:phone|p\/[A-Za-z0-9_-]{22})$/.test(url)&&
+     !/^https:\/\/[a-zA-Z0-9.\-\[\]:]+\/api\/desk-screen#[A-Za-z0-9_-]{22}$/.test(url))return null;
   try{new URL(url)}catch{return null}
   const large=url.length>53;
   if(large&&url.endsWith('/phone'))return null;

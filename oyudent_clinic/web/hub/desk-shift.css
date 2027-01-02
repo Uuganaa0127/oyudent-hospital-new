@@ -20,6 +20,18 @@
 .desk-unread{padding:2px 7px;border-radius:10px;background:var(--accent);color:var(--card);font-size:12px}
 .ds-side .hbtn{margin-top:12px;width:100%;justify-content:center;white-space:normal}
 .ds-side .ds-copy{white-space:pre-wrap;color:var(--ink);margin:15px 0}
+.ds-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:20px;margin-block:14px}
+.ds-figures h3{font-size:14px;margin:0 0 8px}
+.ds-figures>div,.ds-debt{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;font-variant-numeric:tabular-nums}
+.ds-figures>div{padding:5px 0;border-top:1px solid var(--line)}
+.ds-figures span{color:var(--muted)}
+.ds-debt{padding:12px 14px;background:var(--tint);color:var(--accent);border-radius:10px;margin-bottom:10px}
+.ds-debt strong{font-size:17px}
+@media print{
+ body:has(.ds-page) :is(.htop,#mainDock,.ds-page button,.ds-msg,.ds-page .actions,.ds-side:last-child,#feedback){display:none!important}
+ body:has(.ds-page) :is(.surface,#workspace,.ds-page,.ds-layout,.ds-roster,.ds-layout aside){display:block;width:auto;max-width:none;overflow:visible;padding:0;background:white;color:#111}
+ .ds-page :is(.ds-counts,.ds-line,.ds-summary,.ds-side){break-inside:avoid}
+}
 .ds-history{margin:10px 0 0;width:100%;text-align:left;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:12px;color:var(--ink);overflow-wrap:anywhere;cursor:pointer}
 .ds-history[aria-pressed=true],.ds-history:hover{background:var(--tint);border-color:var(--accent)}
 #workspace[aria-busy=true] .ds-page{opacity:.72;pointer-events:none}

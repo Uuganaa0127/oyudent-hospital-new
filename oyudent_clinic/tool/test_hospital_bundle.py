@@ -214,13 +214,35 @@ def check_departments(admin, billing, lab, reception):
     print('PASS  Lab QC, HR approvals and Finance recount with cross-role access and duplicate checks.')
 
 
+def check_version(root):
+    source = Path(__file__).resolve().parents[1]
+    release = json.loads(subprocess.check_output(['node', str(source/'tool/version.cjs')], timeout=10))
+    version, build = release['version'], release['build_number']
+    label = f'{version} (build {build})'
+    assert f'<b>{label}</b>' in (root/'workstation.html').read_text(encoding='utf-8')
+    assert json.loads(request('GET', '/version.json')) == release
+    assert request('GET', '/hub/version.js') == (source/'web/hub/version.js').read_bytes()
+    # Inspect both the title's .NET version and Windows Explorer's file/product versions.
+    details = subprocess.check_output([
+        'powershell.exe', '-NoProfile', '-NonInteractive', '-Command',
+        "$exe=$env:OYUDENT_TEST_EXE; $v=[Diagnostics.FileVersionInfo]::GetVersionInfo($exe); "
+        "[Reflection.AssemblyName]::GetAssemblyName($exe).Version.ToString(); "
+        "$v.FileVersion; $v.ProductVersion"
+    ], env=dict(os.environ, OYUDENT_TEST_EXE=str(root/'Oyudent-Hospital.exe')), timeout=15, text=True)
+    assert details.splitlines() == [f'{version}.{build}', f'{version}.{build}', f'{version}+{build}'], details
+    print(f'PASS  Hospital {label} matches pubspec, Windows, welcome screen and served web assets.')
+
+
 def check(root, temp):
     assert (root/'Oyudent-Hospital.exe').is_file()
     assert not list(root.rglob('Oyudent-Monitor.exe')) and not list(root.rglob('Oyudent-Chairs.exe'))
     with sample(root, temp) as login:
+        check_version(root)
         for file in ('start.js', 'app.js', 'model.js', 'launcher.js', 'launcher.css', 'hospital.css', 'equipment.css',
                      'equipment.js', 'care.js', 'care.css', 'supply.js', 'supply.css', 'lab-qr.js',
                   'frontdesk.js', 'frontdesk.css', 'reporting.js', 'reporting.css', 'handover.js', 'handover.css','desk-shift.js','desk-shift.css',
+                  'reception.js', 'reception.css', 'desk-flow.js', 'desk-flow.css', 'desk-public.js', 'desk-public.css',
+                  'desk-payments.js', 'desk-payments.css',
                   'hr.js', 'hr.css', 'finance.js', 'finance.css', 'finance-reports.js', 'ops.js',
                  'chairs.js', 'chairs.css', 'scene.js', 'renderer.js', 'clinic.png'):
             assert len(request('GET','/hub/'+file)) > 100
@@ -232,6 +254,39 @@ def check(root, temp):
         print('PASS  Offline restorative CAD, Auto Splint and Night Guard routes.')
         def state(token):
             return request('GET','/api/state',token=token)
+        def specialty(snapshot):
+            return next(d for d in snapshot['clinic']['doctors'] if d['id'] == profile_id)
+        assert state(reception)['receptionAvailable'] and not state(dentist)['receptionAvailable']
+        for route in ('desk-flow', 'desk-payments', 'desk-balances'):
+            assert 'revision' in request('GET', '/api/'+route, token=reception)
+            request('GET', '/api/'+route, token=dentist, code=403)
+            request('GET', '/api/'+route, code=401)
+        def alert(actor, action):
+            return request('POST', '/api/desk-page', dict(action=action, visit=1,
+                           revision=state(actor)['revision']), actor)
+        alert(reception, 'send')
+        assert state(dentist)['waitingCalls'] == {'1': 'sent'}
+        alert(dentist, 'seen')
+        assert state(reception)['waitingCalls'] == {'1': 'seen'}
+        print('PASS  Reception queue, checkout, follow-ups and doctor acknowledgement.')
+        signed_in = state(dentist)
+        profile_id = signed_in['doctorId']
+        original = specialty(signed_in).copy()
+        assert original['specialty'] == 'Orthodontics'
+        specialty(signed_in)['specialty'] = 'Cosmetic dentistry'
+        request('POST', '/api/save', signed_in, dentist, 403)
+        roster = state(admin)
+        specialty(roster)['specialty'] = 'Согог засал'
+        request('POST', '/api/save', roster, admin)
+        updated = state(dentist)
+        assert specialty(updated) == dict(original, specialty='Согог засал')
+        assert updated['clinic']['visits'] == signed_in['clinic']['visits']
+        request('POST', '/api/save', roster, admin, 409)
+        roster = state(admin)
+        specialty(roster)['specialty'] = 'Orthodontics'
+        request('POST', '/api/save', roster, admin)
+        assert specialty(state(dentist))['specialty'] == 'Orthodontics'
+        print('PASS  Administrator updates dentist specialty without changing assigned visits.')
         def action(token, key, device, code=200):
             return request('POST','/api/equipment',dict(action=key,device=device),token,code)
         assert state(admin)['equipmentAvailable'] and not state(reception)['equipmentAvailable']

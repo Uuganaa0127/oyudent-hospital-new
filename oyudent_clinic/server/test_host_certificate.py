@@ -74,7 +74,8 @@ class HostCertificateTests(unittest.TestCase):
                     with socket.create_connection(listener.getsockname(), timeout=5) as peer:
                         with self.assertRaises(ssl.SSLCertVerificationError):
                             client.wrap_socket(peer, server_hostname='192.168.1.79')
-                    with self.assertRaises(ssl.SSLError):
+                    # Windows may reset the server socket after the client rejects the wrong IP.
+                    with self.assertRaises((ssl.SSLError, ConnectionResetError)):
                         failed.result(5)
 
 

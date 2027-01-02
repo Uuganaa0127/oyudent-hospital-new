@@ -39,6 +39,11 @@ body[data-theme=dark] .di-root .di-btn.main { color:var(--bg); }
 .di-root .di-list { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); }
 .di-root .di-doctor { grid-template-rows:auto 1fr auto; padding:16px; gap:10px; }
 .di-root .di-doctor header { justify-content:flex-start; }
+.di-root .di-shortcut,.di-root .di-options { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.di-root .di-shortcut { justify-content:space-between; }
+.di-root .di-shortcut small { color:var(--accent); font-weight:600; }
+.di-root .di-specialty { max-width:700px; }
+.di-root .di-options .di-btn[aria-pressed=true] { border-color:var(--accent); background:var(--tint); }
 .di-root .di-initial {
   display:grid; place-items:center; background:var(--tint); color:var(--accent); font-weight:750;
   border-radius:14px; width:44px; height:44px;

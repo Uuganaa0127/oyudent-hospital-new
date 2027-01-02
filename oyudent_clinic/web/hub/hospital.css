@@ -146,6 +146,9 @@ html{scroll-padding-bottom:120px;scroll-padding-top:76px}
 #mainDock button:is([aria-current=page],.has-current){color:white;background:linear-gradient(140deg,#3675ef,#2156c9);box-shadow:inset 0 1px 1px #ffffff50,0 4px 12px #0b1d4680;font-weight:600}
 #mainDock button:is([aria-current=page],.has-current,:hover) svg{color:white}
 #mainDock button[data-id=care]:not([aria-current]):not(:hover) svg{color:#85e2d0}
+#mainDock button[data-do=specialty]{color:#ebfffb;background:#24c9b420}
+#mainDock button[data-do=specialty] svg{color:#73ecda}
+#mainDock button[data-do=specialty]:hover{background:#24c9b438}
 #mainDock button[data-id=supply]:not([aria-current]):not(:hover) svg{color:#ffd49c}
 #dockExtra:not([hidden]){position:absolute;right:0;bottom:calc(100% + 9px);max-width:calc(100vw - 24px);display:grid;grid-template-columns:repeat(2,minmax(116px,1fr));gap:4px;max-height:calc(100dvh - 132px);overflow-y:auto;background:#122b49;padding:8px;border:1px solid #ffffff26;border-radius:20px;box-shadow:0 12px 32px #0d25413b}
 #mainDock #dockExtra button{width:100%;min-height:68px}
@@ -231,7 +234,15 @@ body[data-theme=dark] .condition[data-id=care]:has([data-due=yes]){color:#ffb7c2
 .studio-group [data-id=splint] .tile{background:linear-gradient(135deg,#099885,#006f73)}
 .studio-group [data-id=nightguard] .tile{background:linear-gradient(135deg,#815ddb,#4e4ba3)}
 .studio-group .design-tools .studio{background:linear-gradient(110deg,var(--card) 45%,var(--tint))}
+@container (min-width:721px){.studio-group .design-tools:not(:has(:nth-child(3))){grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container (min-width:1130px){.scan-tools:has(:nth-child(4)){grid-template-columns:repeat(4,minmax(0,1fr))}}
 @container (max-width:1129px){.scan-tools:has(:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container (max-width:875px){.studio-group .studio>svg{display:none}.studio-group .studio .tile{width:38px;height:38px}.studio-group .studio{padding:12px}}
 @container (max-width:720px){.studio-group .studioGrid{grid-template-columns:1fr;gap:8px}.studio-group .studioGrid .studio{min-height:auto;padding:14px}}
+#buildInfo{margin-bottom:16px}
+#buildInfo .item{padding-top:0;border-bottom:0;padding-bottom:0}
+#buildInfo .item>div{flex:1;min-width:min(260px,100%)}
+#buildInfo .build-mismatch{color:var(--alert);font-weight:600}
+#buildInfo [data-build=result]:not(:empty){margin:14px 0 0;padding:12px;border-radius:10px;color:var(--ink);background:var(--tint);font-size:14px;line-height:1.55}
+#buildInfo [data-build=link]{width:100%;margin-top:8px}
+#buildInfo [hidden]{display:none}

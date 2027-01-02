@@ -57,6 +57,18 @@ function run(mode,context={},responses=[]){
  return {view,attrs,calls,query:k=>view.querySelector(k),click:(di,i=0)=>view.onclick({preventDefault(){},target:{closest:()=>({dataset:{di,i}})}}),
   submit:async target=>{view.onsubmit({target,preventDefault(){}});await new Promise(resolve=>setImmediate(resolve))}};
 }
+test('the administrator can update a specialty from a booking profile without issuing a new invitation',async()=>{
+ const changes=[];
+ const result=run('render',{commit:async(k,rows)=>changes.push([k,JSON.parse(JSON.stringify(rows))])});
+ assert.match(result.query('.di-list').innerHTML,/data-di="specialty"/);
+ result.click('specialty');
+ assert.match(result.view.html,/Edit specialty/);
+ await result.submit({specialty:' Orthodontics ',name:'Do not change',room:'C'});
+ assert.deepEqual(changes,[['doctors',[{id:doc.id,specialty:'Orthodontics'}]]]);
+ assert.deepEqual(result.calls,[]);
+ const pending=run('render',{commit:()=>assert.fail('pending invitation'),doctorRequests:[{...sample,doctorId:doc.id}]});
+ assert.doesNotMatch(pending.query('.di-list').innerHTML,/data-di="specialty"/);
+});
 test('admin can open bookings, tie a login to existing bookings and access a code once',async()=>{
  const result={request:{...sample,mode:'code'},code};
  const {view,attrs,calls,query,click,submit}=run('render',{},[result]);

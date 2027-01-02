@@ -5,11 +5,12 @@ const {parseArgs}=require('node:util');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const web=path.resolve(__dirname,'../../web');
 const files=[
- 'hub/app.js','hub/model.js','hub/start.js','hub/studies.js','hub/studios.js','hub/qr.js',
+ 'hub/app.js','hub/model.js','hub/start.js','hub/version.js','hub/studies.js','hub/studios.js','hub/qr.js',
  'hub/style.css','hub/ops.js','hub/ops.css','hub/passports.js','hub/passports.css',
  'hub/directory.js','hub/directory.css','hub/launcher.js','hub/launcher.css',
  'hub/handover.js','hub/handover.css','hub/frontdesk.js','hub/frontdesk.css','hub/reporting.js','hub/reporting.css',
  'hub/desk-shift.js','hub/desk-shift.css',
+ 'hub/reception.js','hub/reception.css','hub/desk-flow.js','hub/desk-flow.css','hub/desk-payments.js','hub/desk-payments.css','hub/desk-public.js','hub/desk-public.css',
  'hub/renderer.js','hub/scene.js','hub/chairs.js','hub/chairs.css','hub/clinic.png',
  'hub/equipment.js','hub/equipment.css','hub/lab-qr.js','hub/care.js','hub/care.css',
  'hub/supply.js','hub/supply.css','hub/hospital.css','hub/receipt-qr.js',

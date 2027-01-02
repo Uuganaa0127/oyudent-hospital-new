@@ -3,12 +3,14 @@
 // one universal .app containing the exact Flutter output and the API scripts.
 const fs=require("node:fs"),path=require("node:path");
 const {parseArgs}=require("node:util");
+const {readVersion}=require("../version.cjs");
 const M=require("./macho.cjs");
 const {check,be,plist}=M;
 const clinic=path.resolve(__dirname,"../.."),resources=M.base+"Resources/";
 const scripts=["chairs.py","desktop.py","desktop_app.py","doctor_requests.py","hospital.py","passports.py","certificate.py",
   "phone.html","phone.py","preview.py","stations.py","workforce.py","coordination.py",
-  "care.py","ebarimt.py","equipment.py","finance.py","floorplans.py","hr.py","service_alerts.py","supply.py","shift_handover.py"];
+  "care.py","ebarimt.py","equipment.py","finance.py","floorplans.py","hr.py","service_alerts.py","supply.py","shift_handover.py",
+  "desk_flow.py","desk_payments.py","desk_public.py","desk_public.html"];
 const monitor=path.resolve(clinic,"../equipment-monitor");
 const extras=new Map([
   ["tour.py",path.join(__dirname,"dentist_sample.py")],
@@ -91,6 +93,10 @@ function collect(web=path.join(clinic,"build/web")){
   const entry=fs.readFileSync(path.join(clinic,"web/index.html"),"utf8");
   check(entry.includes("$FLUTTER_BASE_HREF")&&entry.includes("hub/start.js"),"Unexpected Hospital startup");
   overlay("index.html",Buffer.from(entry.replace("$FLUTTER_BASE_HREF","/")));
+  // The Flutter web cache can predate a desktop release. Stamp the installed
+  // dashboard and Finder from the same source without changing the cache.
+  const release=readVersion();
+  overlay("version.json",Buffer.from(JSON.stringify(release)));
   for(const rel of require("./desktop_release.cjs").files){
     const file=path.join(clinic,"web",rel);
     check(fs.lstatSync(file).isFile(),"Expected a regular source file "+rel);
@@ -114,7 +120,6 @@ function collect(web=path.join(clinic,"build/web")){
   }
   add("routes.plist",plist(routes));
   add("Hospital.icns",icon());
-  const release=JSON.parse(files.get(resources+"web/version.json"));
   return {files,routes,release,info:metadata(release)};
 }
 function verify(bytes,{files,info,release}){

@@ -1,14 +1,27 @@
-# Oyudent Hospital 1.0.1 · Windows x64
+# Oyudent Hospital 1.1.0 · Windows x64
 
-Use version 1.0.1 on the main PC and all workstations. Close the old test app and back up its profile before switching. Extract to a fresh directory. Existing test workspaces use the same storage location.
+Use version 1.1.0 (build 10) on the main PC and all workstations. Close the old test app and back up its profile before switching. Extract to a fresh directory. Existing test workspaces use the same storage location.
+
+Open Settings at the top right to see your installed version. **Check for updates** compares public GitHub versions and **Refresh clinic data** reloads the clinic records. Install updates manually. A push to main alone does not install an update.
 
 ## Dentist and reception testing
 
-Run **Start-Dentist-Test.cmd** on Windows to open Dental studios as a sample dentist. On Mac choose **Dentist sample** in the integrated launcher. The dentist dock contains Home, All patients, Schedule, Dental studios, Passports and Lab cases. Settings is in the top-right corner for every role. Equipment, Equipment Care, stock, Smart Supply and shift reports are outside the dentist workspace.
+Run **Start-Dentist-Test.cmd** on Windows or choose **Dentist sample** on Mac. Fresh samples open as an orthodontist. Select **Ortho Studio** directly on the bottom menu. **Dental studios** contains the other tools. For an attached scan, open the patient chart and choose **Files & studios**. Opening a studio from the bottom menu always starts without a linked patient.
 
-Switch to **Reception → Front desk → Shift handover**. Check waiting and active visits, upcoming bookings, completed cases by dentist, missed visits and cancellations. The list covers today and tomorrow on the clinic host. Add an optional desk instruction without clinical notes or private contact details. Review the branch, then confirm **Send to next shift**. The report stays in this branch for Reception and administrators. It does not send an email or phone message.
+An administrator can use **HR → Doctors → Edit specialty** in the current branch. Select a specialty or enter one, review the menu preview and save. Refresh the dentist window to see the change. Orthodontics adds Ortho Studio, prosthodontics and restorative dentistry add Oyudent CAD, TMJ or TMD adds Jaw Studio, and cosmetic dentistry adds Smile AI. Other specialties retain the default menu. Older samples keep their saved profiles.
 
-The incoming receptionist opens the same button, checks Recent handovers and selects **Confirm received**. A count on Front desk flags reports waiting for confirmation. The 12 newest reports are accessible here. Saved snapshots do not change as bookings move. Check the current schedule before acting on a report.
+Settings is in the top-right corner for every role. Equipment, Equipment Care, stock, Smart Supply and shift reports are outside the dentist workspace.
+
+## Try a reception shift
+
+Run **Start-Desk-Test.cmd** to open Reception directly. In another desktop sample, click the current role at the top, then choose **Reception** under **Choose a demo role**. Use **More** for tools that do not fit on the bottom bar. Use fictional records and payments only. Existing samples keep their saved visits.
+
+1. **Today** shows the queue, attendance, outstanding balance and next action. Search for **Bilguun Enkh** and select the **10:30 Bridge try-in** in a fresh sample. For a first visit, use **Add patient** with a name and phone, then **New booking** and staff **Check in**.
+2. For Bilguun, choose **Check-in QR → Create private link → Open form here**. Enter `00000002`, select **Continue → I have arrived**, then note the ticket number. Close the form. Under **Queue display**, create a TV link, choose **View TV** and **Call** the ticket. Only ticket numbers appear on the public display. **Notify doctor** sends a separate alert inside Hospital.
+3. Before treatment, use **Consent QR** to enter and review the clinic’s approved wording. After a completed visit, try **Feedback QR** for a single 1–5 rating. Open **Responses** to check the decision or rating. The sample previews forms on this computer. A separate phone or TV needs the main clinic server and a trusted HTTPS connection on the clinic network. Share expiring links privately. Matching a registered phone number sends no SMS and does not establish identity. A recorded response alone does not complete the clinic’s consent process.
+4. **Messages** covers reminders, confirmations, delays, callbacks and the waiting list. Check contact permission and recipient, then **Approve draft → Copy approved text**. Send through the clinic’s messaging app and choose **I sent it** only afterward. Select **Patient confirmed** after a reply. In the sample, stop before sending. Use **Find a slot** to compare openings over the next 31 days. Check unverified hours with the dentist and get the patient’s agreement before booking.
+5. **Payments → Check out** lists completed visits. Check for an existing invoice before creating one. Use **Record payment** for verified partial or full amounts. Enter a transaction reference for QPay or a bank transfer. Review **Outstanding** and **Settled**. Recording payment moves no money and issues no eBarimt receipt. Use **Reports** to review collections, visit outcomes and survey totals.
+6. **Shift handover** covers today and tomorrow in clinic time. Check waiting and active visits, completed cases by dentist, upcoming bookings, missed visits, cancellations, callbacks and day totals. Add optional instructions without clinical notes or private contact details. Verify the branch and select **Send to next shift**. This saves a branch snapshot for Reception and administrators. The incoming receptionist opens one of the 12 latest **Recent handovers**, selects **Confirm received**, then checks **View current schedule** for later changes.
 
 ## Lab, Finance and HR shift review
 
@@ -22,13 +35,11 @@ All figures in a fresh sample are fictional. Keep patient and staff data out of 
 
 ## Front desk and health reports
 
-Run **Start-Desk-Test.cmd** to open a fictional check-out with a dentist's draft. The sample has its own storage and cannot submit to the government. Use the role button at the top to switch staff accounts.
+The fresh desktop sample includes a completed consultation and a dentist's draft for **Ariunaa Bold** on the previous day. Use the top role button to switch accounts.
 
-1. **Front desk** opens for reception and is available to an administrator. Select a patient in the queue. Review the next action, edit the suggested message and copy it only after checking the patient and appointment. Messages stay on the workstation until staff choose to share them.
-2. For a completed or missed visit, check any existing future appointment first. If another visit is requested or recommended by the dentist, use **Find a time**. Select the service, date and dentist, then confirm the proposed time in the booking form. Reception receives scheduling windows for the next 31 days. Verify unconfirmed hours with the dentist.
-3. When the clinician finishes a visit, its chart and date appear in the reporting queue. A linked dentist can prepare an **ЭММ-18** draft from their own completed visit. Missing information can be added later. Closing the draft keeps the visit in the queue.
-4. In the administrator's **Front desk**, select **Review report → Review**. Verify the clinician's source and missing details, then select **Save classification**. The sample intentionally leaves one answer unknown. Use **Print visit** for a confidential working copy. Use **Health reports** for the monthly or annual totals, year-end resource review, print preview and aggregate CSV. Corrections retain prior versions.
-5. Follow the assigned official forms, signature requirements and approved reporting system. No messages or health reports are transmitted automatically. See **TAILAN.md** for the scope of the working drafts.
+1. When the clinician finishes a visit, its chart and date appear in the reporting queue. A linked dentist can prepare an **ЭММ-18** draft from their own completed visit. Missing information can be added later. Closing the draft keeps the visit in the queue.
+2. In the administrator's **Front desk**, select the previous day, Ariunaa’s completed consultation and **Visit report → Review**. Verify the clinician's source and missing details before **Save classification**. The sample intentionally leaves one answer unknown. Use **Print visit** for a confidential working copy. Use **Health reports** for the monthly or annual totals, year-end resource review, print preview and aggregate CSV. Corrections retain prior versions.
+3. Follow the assigned official forms, signature requirements and approved reporting system. No health reports are transmitted automatically. See **TAILAN.md** for the scope of the working drafts.
 
 ## Clinic and lab floor plans
 
@@ -110,7 +121,7 @@ Care records follow the branch, machine slot and source mode. File monitoring us
 
 ### Smart Supply
 
-Reception and administrators open **Front desk → Smart Supply**. Inventory staff open **Smart Supply** directly from the menu. Review usable lots, expiration dates and suggested quantities. The forecast uses the previous 28 days of recorded consumption, the selected planning period and minimum stock. Open requests and unreceived quantities are shown separately from stock on hand. Staff with stock ledger access can record consumption or corrections in the stock lots view.
+Reception, administrators and inventory staff open **Smart Supply** from the menu. Check **More** if it is hidden. Review usable lots, expiration dates and suggested quantities. The forecast uses the previous 28 days of recorded consumption, the selected planning period and minimum stock. Open requests and unreceived quantities are shown separately from stock on hand. Staff with stock ledger access can record consumption or corrections in the stock lots view.
 
 Reception, linked dentists, inventory staff and administrators can request supplies. An administrator approves the request. Inventory staff or administrators then record the supplier and expected arrival. This records a purchase arranged outside Hospital. Hospital never sends a purchase order or payment. For each delivery, enter the received quantity, lot and expiry. A partial receipt keeps the balance open. Each receipt updates the same inventory and movement history used by Operations.
 

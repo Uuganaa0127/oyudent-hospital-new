@@ -1,5 +1,5 @@
 param(
-  [string]$Root = "$PSScriptRoot\..\build\integrated-101",
+  [string]$Root,
   [string]$Libraries = 'C:\workspace\Oyudent-Ortho-060\stage',
   [string]$Runtime = "$PSScriptRoot\..\..\tooth-ai\runtime",
   [switch]$WithEquipment,
@@ -7,9 +7,25 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $clinic = (Resolve-Path "$PSScriptRoot\..").Path
+$versionJson = & node "$PSScriptRoot\version.cjs"
+if ($LASTEXITCODE) { throw 'Could not read the Hospital release from pubspec.yaml.' }
+$release = ConvertFrom-Json -InputObject ($versionJson -join ' ')
+$version = [string]$release.version
+$build = [string]$release.build_number
+if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$' -or $build -notmatch '^[0-9]+$') {
+    throw 'Expected a three-part version and a numeric build number.'
+}
+$fileVersion = "$version.$build"
+foreach ($part in $fileVersion.Split('.')) {
+    if ([int]$part -gt 65534 -or [string][int]$part -cne $part) {
+        throw "Invalid Windows version component in $fileVersion. Use integers from 0 to 65534."
+    }
+}
+$label = "$version (build $build)"
+if (!$Root) { $Root = Join-Path $clinic "build\integrated-$version-$build" }
 $stage = [IO.Path]::GetFullPath($Root)
-$dest = Join-Path $stage 'Oyudent-Hospital-1.0.1'
-$package = Join-Path $stage 'Oyudent-Hospital-1.0.1-Windows-x64.zip'
+$dest = Join-Path $stage "Oyudent-Hospital-$version"
+$package = Join-Path $stage "Oyudent-Hospital-$version-Windows-x64.zip"
 if ((Test-Path $dest) -or (Test-Path $package)) { throw 'Choose a fresh output directory.' }
 New-Item -ItemType Directory -Path "$dest\runtime","$dest\server","$dest\docs" | Out-Null
 $fx = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
@@ -31,11 +47,32 @@ foreach ($name in 'phone.html','phone.js','monitor.css','brand.svg','Inter-400.t
 }
 Copy-Item -LiteralPath "$PSScriptRoot\passport_demo.py" -Destination "$dest\server"
 Copy-Item -LiteralPath "$labSource\machine-example.json" -Destination "$dest\docs"
-& "$fx\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ "/out:$dest\Oyudent-Hospital.exe" "/win32icon:$clinic\windows\runner\resources\app_icon.ico" $references "$PSScriptRoot\IntegratedHospital.cs"
-if ($LASTEXITCODE) { throw 'Integrated launcher build failed.' }
+$exe = Join-Path $dest 'Oyudent-Hospital.exe'
+$assemblyInfo = [IO.Path]::GetTempFileName()
+try {
+    [IO.File]::WriteAllText($assemblyInfo, @"
+using System.Reflection;
+[assembly: AssemblyTitle("Oyudent Hospital")]
+[assembly: AssemblyProduct("Oyudent Hospital")]
+[assembly: AssemblyVersion("$fileVersion")]
+[assembly: AssemblyFileVersion("$fileVersion")]
+[assembly: AssemblyInformationalVersion("$version+$build")]
+"@)
+    & "$fx\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ "/out:$exe" "/win32icon:$clinic\windows\runner\resources\app_icon.ico" $references "$PSScriptRoot\IntegratedHospital.cs" $assemblyInfo
+    if ($LASTEXITCODE) { throw 'Integrated launcher build failed.' }
+} finally {
+    Remove-Item -LiteralPath $assemblyInfo
+}
+$winInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
+if ($winInfo.FileVersion -ne $fileVersion -or $winInfo.ProductVersion -ne "$version+$build" -or
+    [Reflection.AssemblyName]::GetAssemblyName($exe).Version.ToString() -ne $fileVersion) {
+    throw "The executable version does not match $label."
+}
 & "$fx\csc.exe" /nologo /target:exe /platform:x64 /optimize+ "/out:$dest\runtime\HostCertificate.exe" "$PSScriptRoot\HostCertificate.cs"
 if ($LASTEXITCODE) { throw 'Certificate helper build failed.' }
-Copy-Item -LiteralPath "$PSScriptRoot\workstation.html" -Destination $dest
+$welcome = [IO.File]::ReadAllText("$PSScriptRoot\workstation.html")
+if (!$welcome.Contains('<!--HOSPITAL_RELEASE-->')) { throw 'Missing workstation version placeholder.' }
+[IO.File]::WriteAllText("$dest\workstation.html", $welcome.Replace('<!--HOSPITAL_RELEASE-->', $label))
 Copy-Item -LiteralPath "$PSScriptRoot\Start-Phone-Test.cmd" -Destination $dest
 Copy-Item -LiteralPath "$PSScriptRoot\Start-Finance-Test.cmd" -Destination $dest
 Copy-Item -LiteralPath "$PSScriptRoot\Start-3D-Test.cmd" -Destination $dest
@@ -51,12 +88,15 @@ foreach ($webAsset in Get-ChildItem -LiteralPath $webRoot -Recurse -File -Force)
     Copy-Item -LiteralPath $webAsset.FullName -Destination $target
 }
 if (Test-Path -LiteralPath "$dest\web\jaw\paired-data.js") {throw 'Unexpected local case in web build.'}
+# The clinic shell is refreshed from source even when the Flutter web cache predates it.
+[IO.File]::WriteAllText("$dest\web\version.json", (ConvertTo-Json -InputObject $release -Compress))
+if (!(Test-Path -LiteralPath "$clinic\web\hub\version.js" -PathType Leaf)) { throw 'Missing web/hub/version.js in source.' }
 Copy-Item -Path "$clinic\web\hub\*.js","$clinic\web\hub\*.css" -Destination "$dest\web\hub"
 Copy-Item -LiteralPath "$clinic\assets\studios\splint.html" -Destination "$dest\web\assets\assets\studios\splint.html"
 Copy-Item -LiteralPath "$clinic\web\jaw\precision.js" -Destination "$dest\web\jaw\precision.js"
 Copy-Item -Path "$Runtime\*.pyd","$Runtime\*.dll","$Runtime\python.exe","$Runtime\python312.zip","$Runtime\LICENSE.txt" -Destination "$dest\runtime"
 Set-Content -Encoding ASCII -Path "$dest\runtime\python312._pth" -Value @('python312.zip','.')
-foreach ($name in 'equipment.py','service_alerts.py','care.py','supply.py','finance.py','hr.py','shift_handover.py','floorplans.py','ebarimt.py','tour.py','desktop.py','hospital.py','doctor_requests.py','passports.py','certificate.py','stations.py','chairs.py','desktop_app.py','preview.py','phone.py','phone.html','coordination.py','workforce.py') {
+foreach ($name in 'equipment.py','service_alerts.py','care.py','supply.py','finance.py','hr.py','shift_handover.py','desk_flow.py','desk_payments.py','desk_public.py','desk_public.html','floorplans.py','ebarimt.py','tour.py','desktop.py','hospital.py','doctor_requests.py','passports.py','certificate.py','stations.py','chairs.py','desktop_app.py','preview.py','phone.py','phone.html','coordination.py','workforce.py') {
     if ($StageOnly -and !(Test-Path "$clinic\server\$name")) {continue}
     Copy-Item -LiteralPath "$clinic\server\$name" -Destination "$dest\server"
 }
@@ -75,11 +115,15 @@ if (Get-ChildItem $dest -Recurse -File -Include '*.sqlite*','*.db','*.dcm','*.lo
 foreach ($mesh in Get-ChildItem $dest -Recurse -File -Filter '*.stl') {
     if ($mesh.DirectoryName -ne "$dest\web\jaw\examples" -or $mesh.Name -notin 'upper.stl','lower.stl','lower-before.stl') {throw 'Unexpected 3D model.'}
 }
-foreach ($file in 'Start-Dentist-Test.cmd','web\hub\desk-shift.js','web\hub\desk-shift.css','Start-Operations-Test.cmd','web\hub\handover.js','web\hub\handover.css','Start-Desk-Test.cmd','web\hub\frontdesk.css','web\hub\frontdesk.js','web\hub\reporting.css','web\hub\reporting.js','Start-3D-Test.cmd','server\floorplans.py','web\hub\floors.js','web\hub\floors.css','web\hub\layout-editor.js','web\hub\layout-editor.css','web\hub\intake.js','web\hub\intake.css') {
+foreach ($file in 'Start-Dentist-Test.cmd','web\hub\desk-shift.js','web\hub\desk-shift.css','web\hub\reception.js','web\hub\reception.css','web\hub\desk-flow.js','web\hub\desk-flow.css','web\hub\desk-payments.js','web\hub\desk-payments.css','web\hub\desk-public.js','web\hub\desk-public.css','Start-Operations-Test.cmd','web\hub\handover.js','web\hub\handover.css','Start-Desk-Test.cmd','web\hub\frontdesk.css','web\hub\frontdesk.js','web\hub\reporting.css','web\hub\reporting.js','Start-3D-Test.cmd','server\floorplans.py','web\hub\floors.js','web\hub\floors.css','web\hub\layout-editor.js','web\hub\layout-editor.css','web\hub\intake.js','web\hub\intake.css') {
     if (!(Test-Path -LiteralPath "$dest\$file" -PathType Leaf)){throw "Missing $file"}
 }
+foreach ($file in 'web\hub\version.js','server\desk_flow.py','server\desk_payments.py','server\desk_public.py','server\desk_public.html') {
+    if (!(Test-Path -LiteralPath "$dest\$file" -PathType Leaf)) {throw "Missing $file"}
+}
+$webVersion = Get-Content -Raw -LiteralPath "$dest\web\version.json" | ConvertFrom-Json
+if ($webVersion.version -ne $version -or $webVersion.build_number -ne $build) { throw 'Mismatched web release metadata.' }
 if ($StageOnly) {Write-Output $dest;return}
-if ((Get-Content -Raw -LiteralPath "$dest\web\version.json"|ConvertFrom-Json).version -ne '1.0.1') {throw 'Rebuild Flutter.'}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory($dest,$package,[IO.Compression.CompressionLevel]::Optimal,$true)
 Get-Item $package | Select-Object FullName, Length

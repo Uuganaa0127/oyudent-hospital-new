@@ -1,0 +1,76 @@
+/* All styles stay local to reception and its booking review dialogs. */
+.df-root,.df-card,.df-review,.df-picker,.df-log,.df-advice {
+ display:grid;align-content:start;min-width:0;gap:14px;overflow-wrap:anywhere;
+}
+.df-root { gap:18px; color:var(--ink); }
+.df-head,.df-tabs,.df-actions,.df-row {
+ display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;min-width:0;
+}
+.df-actions,.df-tabs { justify-content:flex-start;gap:8px; }
+.df-root .hbtn { min-height:40px;white-space:normal;text-align:center;line-height:1.35; }
+.df-root .hbtn.mini { min-height:36px; }
+.df-root .hbtn.mini.primary {color:white}
+.df-root h1 { font-size:clamp(24px,2.2vw,32px);line-height:1.22;letter-spacing:-.035em; }
+.df-root h2 { font-size:18px;line-height:1.3;letter-spacing:-.02em; }
+.df-head h2 {flex:1 1 auto}
+.df-sub,.df-root small,.df-review p { font-size:13px;line-height:1.55;color:var(--muted);white-space:pre-line; }
+.df-head h1+.df-sub,.df-row .df-sub { margin-top:4px; }
+.df-root small { display:block;margin-top:4px; }
+.df-root .df-error { color:var(--alert);background:var(--warn);padding:10px 14px;border-radius:10px; }
+.df-root .df-error:empty { display:none; }
+.df-columns { display:grid;grid-template-columns:minmax(0,0.92fr) minmax(0,1.08fr);gap:18px;align-items:start; }
+.df-columns>div { min-width:0; }
+.df-card,.df-advice {
+ border:1px solid var(--line);border-radius:18px;background:var(--card);padding:clamp(15px,1.5vw,23px);
+ box-shadow:0 5px 16px #14294104;
+}
+.df-advice { margin-bottom:18px;gap:9px;padding-block:14px;background:linear-gradient(113deg,var(--tint),var(--card)); }
+.df-advice strong { font-size:16px; }
+.df-root .df-hint { border-color:transparent;background:var(--card);color:var(--accent);min-height:36px;font-size:13px; }
+.df-root .df-hint:hover { border-color:var(--accent); }
+.df-bottom,.df-log { border-top:1px solid var(--line);padding-top:14px; }
+.df-log { gap:5px; }
+.df-row { padding:13px 0;border-top:1px solid var(--line); }
+.df-row>div:first-child { flex:1 1 160px;min-width:0; }
+.df-row+.df-row { margin-top:-14px; }
+.df-row:last-child {padding-bottom:0}
+.df-pill { display:inline-block;max-width:100%;border-radius:8px;padding:5px 9px;font-size:12px;font-weight:600;
+ line-height:1.35;background:var(--tint);color:var(--accent);text-align:center; }
+.df-hot { color:var(--alert);background:var(--warn); }
+.df-quiet { color:var(--muted);background:var(--bg); }
+.df-empty { padding:27px 14px;background:var(--bg);border-radius:12px;text-align:center;color:var(--muted);font-size:14px; }
+.df-root label,.df-review label { display:grid;gap:6px;font-size:13px;color:var(--muted);min-width:0; }
+.df-root :is(select,input,textarea) { color:var(--ink);max-width:100%;font-size:14px; }
+.df-root textarea { line-height:1.6;min-height:121px; }
+.df-root textarea[readonly] { background:var(--bg); }
+.df-review label:has(input[type=checkbox]) { display:flex;align-items:center;gap:11px; }
+.df-review input[type=checkbox] { min-height:18px;width:18px;flex:none;accent-color:var(--accent); }
+.df-pair { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px; }
+.df-list,.df-slot-list { display:grid;gap:7px;overflow:auto;max-height:min(60vh,600px);padding:4px; }
+.df-list button,.df-slot-list button {
+ display:flex;align-items:center;gap:12px;justify-content:space-between;padding:14px;
+ border:1px solid var(--line);border-radius:13px;min-width:0;flex-wrap:wrap;color:var(--ink);background:var(--card);
+}
+.df-list button>span:first-child,.df-slot-list button>span:not(.df-pill) { flex:1 1 145px; }
+.df-list button:hover,.df-slot-list button:hover { background:var(--hover);border-color:var(--accent); }
+.df-list button[aria-pressed=true] { background:var(--tint);border-color:var(--accent); }
+.df-slot-list b { color:var(--accent);font-size:17px;font-variant-numeric:tabular-nums; }
+.df-slot { border:1px solid var(--line);border-radius:12px;padding:15px; }
+.df-slot>strong { display:block;margin-bottom:10px; }
+.df-slot .df-row+.df-row { margin-top:0; }
+@media(max-width:900px){
+ .df-columns { grid-template-columns:minmax(0,1fr); }
+ .df-list { max-height:260px; }
+ .df-root :is(input,select,textarea) { font-size:16px; }
+}
+@media(max-width:540px){
+ .df-pair { grid-template-columns:1fr; }
+ .df-root .df-tabs { display:grid;grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .df-root .df-tabs .hbtn { height:100%;font-size:12px;padding:8px; }
+ .df-actions .hbtn { flex:1 1 auto; }
+ .df-list button,.df-slot-list button { gap:8px;padding:11px; }
+ .df-root .hbtn { min-height:44px; }
+}
+@media(prefers-reduced-motion:no-preference){
+ .df-list button,.df-slot-list button,.df-hint { transition:border-color .14s,background .14s; }
+}

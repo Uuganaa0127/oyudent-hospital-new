@@ -51,7 +51,7 @@ footer{color:#5c718e;margin-top:22px}
 <article><h2 data-en="Main clinic server">Үндсэн сервер</h2><p data-en="Create the first administrator in Hospital, then choose the private network for the clinic.">Эхлээд админ бүртгэнэ үү. Дараа нь сүлжээний IP хаягаа сонгож холболтын файлыг хадгална.</p><div class="select"><select aria-label="IPv4" id="ip"><!--IPS--></select><button data-mode="main" data-en="Start server →">Сервер асаах →</button></div></article>
 <article><h2 data-en="Connect a workstation">Ажлын компьютер холбох</h2><p data-en="Choose the connection file from your main server to use your clinic account here.">Үндсэн серверээс авсан .oyuhospital файлаа сонгоод өөрийн бүртгэлээр нэвтэрнэ үү.</p><button data-mode="join" data-en="Connect to clinic →">Эмнэлэгт холбогдох →</button></article>
 </div><div id="msg" role="status"></div>
-<footer><span data-en="Test build · Use fictional records and sample images only.">Туршилтын хувилбар · Зөвхөн зохиомол бүртгэл, жишээ зураг ашиглана уу.</span><b>1.0.1</b></footer></main>
+<footer><span data-en="Test build · Use fictional records and sample images only.">Туршилтын хувилбар · Зөвхөн зохиомол бүртгэл, жишээ зураг ашиглана уу.</span><b><!--HOSPITAL_RELEASE--></b></footer></main>
 <script>
 let en=false;const q=s=>document.querySelector(s),ui=document.querySelectorAll('[data-en]'),buttons=document.querySelectorAll('button');
 q('#network').ontoggle=()=>q('#advanced').style.display=q('#network').open?'grid':'none';

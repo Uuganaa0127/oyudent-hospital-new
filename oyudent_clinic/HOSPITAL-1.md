@@ -1,4 +1,4 @@
-# Hospital 1.0.1 evaluation guide
+# Hospital 1.1.0 evaluation guide
 
 Use only fictional records, generated scans and authorized test images. Local storage, database files, backups and exports are unencrypted. This build has no clinical validation or compliance certification. Do not use it for diagnosis, prescriptions, appliance production, real payroll or patient care.
 
@@ -48,7 +48,7 @@ The studio can stay open while another user edits the clinic. Its dedicated save
 
 ## One main PC and four workstations
 
-Set up the main computer and add individual staff accounts in **All Flutter apps**. Follow [the LAN guide](QUICKSTART.md) and [Mac setup](MAC-INTEGRATED.md). Use matching 1.0.1 server and client versions. The measurement endpoint requires an updated main computer. Install 1.0.1 on the server before signing on any workstation. Select Join clinic with its trusted public pairing file. Keep the main PC running. The shared database holds one patient list, chart history and files across branches. Schedules and operational records belong to the branch.
+Set up the main computer and add individual staff accounts in **All Flutter apps**. Follow [the LAN guide](QUICKSTART.md) and [Mac setup](MAC-INTEGRATED.md). Use matching 1.1.0 server and client versions. The measurement endpoint requires an updated main computer. Install 1.1.0 on the server before signing on any workstation. Select Join clinic with its trusted public pairing file. Keep the main PC running. The shared database holds one patient list, chart history and files across branches. Schedules and operational records belong to the branch.
 
 The workspace checks revisions every ten seconds when visible and idle. A form or open studio defers automatic replacement. A conflict requires reviewing the latest data. Shared writes are never silently redirected into the local demo. The Patient 360 view signs out after fifteen minutes without interaction. Close the workspace when you leave a workstation.
 

@@ -16,6 +16,9 @@ using Microsoft.Web.WebView2.Wpf;
 
 class HospitalWindow : Window {
     static readonly string root = AppDomain.CurrentDomain.BaseDirectory;
+    // package_integrated.ps1 compiles the pubspec release and build into the assembly.
+    static readonly Version appVersion = typeof(HospitalWindow).Assembly.GetName().Version;
+    static readonly string releaseLabel = appVersion.ToString(3) + " (build " + appVersion.Revision + ")";
     static readonly string previewMode = Environment.GetCommandLineArgs().Skip(1).FirstOrDefault();
     static readonly bool financePreview = previewMode=="--finance";
     static readonly bool floorPreview = previewMode=="--chairs";
@@ -55,7 +58,7 @@ class HospitalWindow : Window {
     }
 
     HospitalWindow() {
-        Title = "Oyudent Hospital   /   1.0.1";
+        Title = "Oyudent Hospital   /   " + releaseLabel;
         Width=1380; Height=900; MinWidth=800; MinHeight=560;
         WindowStartupLocation=WindowStartupLocation.CenterScreen;
         WindowState=WindowState.Maximized;
@@ -192,7 +195,7 @@ class HospitalWindow : Window {
                 }
             }
             running=true;
-            Title="Oyudent Hospital   /   "+(handoverPreview?"Lab + Finance + HR sample":doctorPreview?"Dentist + Dental studios sample":deskPreview?"Front desk + Smart Supply sample":floorPreview?"Clinic + Lab 3D sample":financePreview?"Finance + HR sample":mode=="tour"?"Sample clinic":homePreview?"Sample clinic":sample?"Restoration Passport - Fictional demo":mode=="main"?"Main server    "+ip+" : 8843":mode=="join"?"Workstation":mode=="local"?"This computer":"Demo")+"    /    1.0.1";
+            Title="Oyudent Hospital   /   "+(handoverPreview?"Lab + Finance + HR sample":doctorPreview?"Dentist + Dental studios sample":deskPreview?"Reception sample":floorPreview?"Clinic + Lab 3D sample":financePreview?"Finance + HR sample":mode=="tour"?"Sample clinic":homePreview?"Sample clinic":sample?"Restoration Passport - Fictional demo":mode=="main"?"Main server    "+ip+" : 8843":mode=="join"?"Workstation":mode=="local"?"This computer":"Demo")+"    /    "+releaseLabel;
             await Browser(profile);
             if(closed) return;
             if(demoKey!=null)

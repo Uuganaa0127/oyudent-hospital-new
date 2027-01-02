@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Oyudent Hospital</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef4fc;font-family:system-ui,sans-serif;color:#152e50;line-height:1.5}
+header,main{width:min(100% - 28px,580px);margin:0 auto}header{display:flex;align-items:center;justify-content:space-between;padding:22px 0}
+header strong{font-size:19px;letter-spacing:-.04em}header button{height:42px;background:transparent;color:inherit;border:1px solid #9ebbd9}
+main{background:white;border:1px solid #d2e2f4;border-radius:23px;padding:clamp(18px,5vw,32px);margin-bottom:20px}
+h1{font-size:clamp(23px,6vw,34px);line-height:1.16;letter-spacing:-.03em;margin:0 0 18px}
+p{color:#48617e;margin:12px 0}label{display:block;margin:16px 0 6px;font-size:15px;font-weight:600}
+input,textarea,button{font:inherit;font-size:16px;border-radius:12px;border:1px solid #9ebbd9;padding:12px;min-width:0;color:inherit}
+input,textarea{display:block;width:100%;margin-top:7px}textarea{resize:vertical}button{cursor:pointer;background:#1e57cf;color:white;font-weight:650;padding:10px 16px;border:none}
+main button{min-height:52px;width:100%;margin-top:16px}.quiet{background:white;color:#1e57cf;border:1px solid #b6c8e0}
+button:disabled{opacity:.5;cursor:wait}button:focus-visible,input:focus,textarea:focus{outline:3px solid #4099fc;outline-offset:2px}
+#warning{color:#9d3233;background:#fff3ef;padding:12px;border-radius:12px}#warning:empty{display:none}
+#prompt{white-space:pre-wrap;overflow-wrap:anywhere;background:#f2f7fe;border-radius:12px;padding:14px}
+fieldset{display:flex;gap:7px;border:none;padding:0;margin:12px 0}legend{margin-bottom:8px}
+fieldset label{flex:1;margin:0;position:relative}fieldset input{position:absolute;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
+fieldset span{border:1px solid #9ebbd9;padding:12px 0;display:block;text-align:center;border-radius:12px;font-size:20px}
+fieldset input:checked+span{background:#1757c9;color:white}fieldset input:focus-visible+span{outline:3px solid #4099fc}
+output{display:block;font-size:44px;font-weight:700;color:#076c61}
+body.tv{background:#0c2140;color:#eef8ff}.tv main,.tv header{width:min(92%,1800px)}.tv main{color:inherit;background:none;border:none;padding:0}
+.tv h1{font-size:clamp(22px,3vw,64px);margin:12px 0}.tv p{color:#bcd6f4;font-size:clamp(17px,2vw,44px)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(130px,19vw)),1fr));gap:1.6vw;margin:16px 0 30px}
+.tiles b{font-size:clamp(25px,4.5vw,96px);text-align:center;padding:1vw;border-radius:16px;background:#1d3b60}
+#called b{background:#7eefe0;color:#0c3349}
+</style>
+<header><strong>Oyudent Hospital</strong><button id="lang">Монгол</button></header>
+<main><section id="body">…</section><p id="warning" role="alert"></p></main>
+<script>
+'use strict';
+const token=location.hash.slice(1), $=id=>document.getElementById(id), body=$('body');
+if(history.replaceState)try{history.replaceState(null,'',location.pathname)}catch{}
+let mn=navigator.language.startsWith('mn'),phone='',screen=null,loading=false,timer;
+const t=(a,b)=>mn?b:a;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function send(data){
+ if(loading)return;
+ loading=true;clearTimeout(timer);$('warning').textContent='';
+ document.querySelectorAll('button').forEach(b=>b.disabled=true);
+ const abort=new AbortController(),deadline=setTimeout(()=>abort.abort(),10000);
+ try{
+  const res=await fetch('/api/desk-submit',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({...data,token}),signal:abort.signal,cache:'no-store',credentials:'omit',redirect:'error'});
+  if(!res.ok){
+   if([410,409,404].includes(res.status)){screen={kind:'expired'};phone='';render();return}
+   if(res.status===400){$('warning').textContent=t('Check all required fields.','Талбаруудаа шалгана уу.');return}
+   throw Error();
+  }
+  const answer=await res.json();
+  if(answer.invalid){phone='';screen={kind:'verify'};render();$('warning').textContent=t('Number did not match. Check with reception.','Дугаар тохирохгүй байна. Хүлээн авахад хандана уу.');return}
+  if(answer.saved)phone='';
+  screen=answer;render();
+  if(answer.kind==='tv')timer=setTimeout(()=>send({action:'open'}),6000);
+ }catch{
+  if(data.action==='open'){
+   body.textContent=t('Reconnecting…','Дахин холбогдож байна…');timer=setTimeout(()=>send({action:'open'}),6000);
+  }else $('warning').textContent=t('Connection lost. Check with reception before retrying.','Холболт тасарлаа. Дахин илгээхээс өмнө хүлээн авахад хандана уу.');
+ }finally{loading=false;clearTimeout(deadline);document.querySelectorAll('button').forEach(b=>b.disabled=false)}
+}
+function render(){
+ $('lang').textContent=mn?'English':'Монгол';document.documentElement.lang=mn?'mn':'en';
+ if(!screen)return;
+ const {kind,ticket,saved}=screen;
+ if(kind==='tv'){
+  document.body.className='tv';
+  const list=values=>values.map(n=>'<b>'+esc(n)+'</b>').join('')||'<p>—</p>';
+  const pages=Math.ceil(screen.waiting.length/8)||1,offset=(Math.floor(Date.now()/12000)%pages)*8;
+  body.innerHTML='<div data-p="tv"><h1>'+t('Please come to reception','Хүлээн авахад хандана уу')+'</h1><div id="called" class="tiles">'+list(screen.called)+'</div>'+
+   '<h1>'+t('Waiting','Хүлээж байна')+'</h1><div class="tiles">'+list(screen.waiting.slice(offset,offset+8))+'</div><p>'+
+   t('Please keep your ticket number.','Тасалбарын дугаараа хадгална уу.')+' · '+new Date().toLocaleTimeString()+'</p></div>';return;
+ }
+ if(kind==='expired'){body.innerHTML='<h1>'+t('Link unavailable','Холбоос хүчингүй')+'</h1><p>'+t('If you need help, please ask reception.','Хүлээн авахад хандана уу.')+'</p>';return}
+ if(saved){
+  body.innerHTML='<div data-p="done"><h1>'+t(ticket?'Checked in':'Response recorded',ticket?'Ирц бүртгэгдлээ':'Хариулт бүртгэгдлээ')+'</h1>'+
+   (ticket?'<p>'+t('Keep this number and wait for your call.','Энэ дугаараа хадгалж, дуудахыг хүлээнэ үү.')+'</p><output>'+esc(ticket)+'</output>':'<p>'+t('Thank you. You can close this page.','Баярлалаа. Энэ хуудсыг хааж болно.')+'</p>')+'</div>';return;
+ }
+ const form=document.createElement('form');form.autocomplete='off';
+ const respond=label=>'<button data-p="respond" type="submit">'+label+'</button>';
+ if(kind==='verify'){
+  form.innerHTML='<h1>'+t('Confirm your phone number','Утасны дугаараа баталгаажуулна уу')+'</h1><p>'+
+   t('Enter the full number you registered with the clinic.','Эмнэлэгт бүртгүүлсэн утасны дугаараа бүтнээр оруулна уу.')+'</p><label>'+
+   t('Phone number','Утасны дугаар')+'<input type="tel" name="phone" required maxlength="32" minlength="6" autocomplete="off"></label>'+
+   '<button data-p="verify" type="submit">'+t('Continue','Үргэлжлүүлэх')+'</button>';
+ }else if(kind==='checkin'){
+  form.innerHTML='<h1>'+t('At the clinic?','Эмнэлэгт ирсэн үү?')+'</h1><p>'+t('Check in only after you arrive for today’s appointment.','Өнөөдрийн үзлэгт ирсний дараа бүртгүүлнэ үү.')+'</p>'+respond(t('I have arrived','Би ирсэн'));
+ }else if(kind==='consent'){
+  form.innerHTML='<h1>'+t('Review this form','Зөвшөөрлийн маягт')+'</h1><div id="prompt"></div><p>'+
+   t('Discuss questions with the clinic before deciding.','Шийдвэр гаргахаас өмнө асуух зүйлээ эмчээс лавлана уу.')+'</p><label>'+
+   t('Full name to agree','Зөвшөөрөх бол овог нэрээ бичнэ үү')+'<input name="signedBy" maxlength="120" required></label>'+
+   respond(t('I agree to the text above','Дээрх нөхцөлийг зөвшөөрч байна'))+
+   '<button class="quiet" formnovalidate data-p="decline" type="submit">'+t('I decline','Би зөвшөөрөхгүй')+'</button>';
+  form.querySelector('#prompt').textContent=screen.prompt;
+ }else if(kind==='survey'){
+  form.innerHTML='<h1>'+t('How was your visit?','Таны үзлэг ямар байв?')+'</h1><p>'+
+   t('Your answer is linked to this visit and visible to reception. Leave out medical details.','Хариулт энэ үзлэгт холбогдож, хүлээн авахад харагдана. Эмнэлгийн мэдээлэл бүү оруулна уу.')+
+   '</p><fieldset><legend>'+t('1 Poor · 5 Excellent','1 Муу · 5 Маш сайн')+'</legend>'+
+   [1,2,3,4,5].map(n=>'<label><input type="radio" required name="score" value="'+n+'"><span>'+n+'</span></label>').join('')+'</fieldset><label>'+
+   t('Comment (optional)','Сэтгэгдэл (заавал биш)')+'<textarea rows="3" name="note" maxlength="500"></textarea></label>'+respond(t('Send feedback','Илгээх'));
+ }
+ form.onsubmit=e=>{
+  e.preventDefault();
+  const fields=Object.fromEntries(new FormData(form));
+  if(kind==='verify'){phone=fields.phone;return send({action:'verify',phone})}
+  const answer={action:'respond',kind,phone};
+  if(kind==='survey')Object.assign(answer,{score:+fields.score,note:fields.note});
+  if(kind==='consent')Object.assign(answer,{decision:e.submitter?.dataset.p==='decline'?'declined':'accepted',signedBy:fields.signedBy,prompt:screen.prompt});
+  send(answer);
+ };
+ body.replaceChildren(form);
+}
+$('lang').onclick=()=>{
+ const fields=body.querySelector('form')?new FormData(body.querySelector('form')):null;
+ mn=!mn;render();
+ if(fields)for(const [key,value] of fields){
+  const field=body.querySelector('form')?.elements.namedItem(key);
+  if(field)field.value=value;
+ }
+};
+render();send({action:'open'});
+</script>
+</html>
