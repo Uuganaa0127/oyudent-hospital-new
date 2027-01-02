@@ -128,7 +128,8 @@ def verify(file, pairing=False):
             thin = macho[offset:offset+size]
             check(struct.unpack_from('<II', thin) == (0xfeedfacf, arch), 'Wrong CPU')
             for literal in (b'WKWebView', b'WKDownloadDelegate', b'127.0.0.1:8791',
-                            b'station=local', b'station=join', b'oyuhospital', b'routes.plist'):
+                            b'station=local', b'station=join', b'oyuhospital', b'routes.plist',
+                            b'oyudentUpdate', b'--oyudent-update-check'):
                 check(literal in thin, 'Missing native mode or selector')
         seal = plistlib.loads(z.read(BASE + '_CodeSignature/CodeResources'))['files2']
         files = {name for name in names if not name.endswith('/')}

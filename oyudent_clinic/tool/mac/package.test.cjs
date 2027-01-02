@@ -52,7 +52,8 @@ test("the public demo asset filter rejects private keys, records and foreign sca
   assert.equal(mime("assets/assets/scan/demo.zip"),"application/zip");
   assert.equal(mime("jaw/examples/upper.stl"),"model/stl");
   for(const script of ["desktop_app.py","stations.py","workforce.py","coordination.py",
-    "equipment.py","care.py","shift_handover.py","hr.py","finance.py","supply.py","floorplans.py"]){
+    "equipment.py","care.py","shift_handover.py","hr.py","finance.py","supply.py","floorplans.py",
+    "desktop_update.py","update_mac.py"]){
     assert.ok(scripts.includes(script));
   }
   assert.ok(scripts.every(s=>!s.startsWith("test_")));
@@ -67,7 +68,8 @@ test("the universal binary covers both Mac architectures, Info.plist and resourc
   const executable=M.universal(M.compile(path.join(__dirname,"application.rs")),info,seal);
   const slices=M.verifyUniversal(executable,info,seal);
   for(const key of ["Dentist sample","Offline admin demo","window.oyudentOpenDoctor=true",
-    "station=tour","nonPersistentDataStore","initWithSource:injectionTime:forMainFrameOnly:"]){
+    "station=tour","nonPersistentDataStore","initWithSource:injectionTime:forMainFrameOnly:",
+    "oyudentUpdate","--oyudent-update-check","userContentController:didReceiveScriptMessage:"]){
     assert.ok(executable.includes(Buffer.from(key)),key);
   }
   assert.deepEqual(slices.map(s=>s.arch),["x86_64","arm64"]);

@@ -1,8 +1,8 @@
-# Oyudent Hospital 1.1.0 · Windows x64
+# Oyudent Hospital 1.1.1 · Windows x64
 
-Use version 1.1.0 (build 10) on the main PC and all workstations. Close the old test app and back up its profile before switching. Extract to a fresh directory. Existing test workspaces use the same storage location.
+Use version 1.1.1 (build 11) on the main PC and all workstations. Close the old test app and back up its profile before switching. Extract to a fresh directory. Existing test workspaces use the same storage location.
 
-Open Settings at the top right to see your installed version. **Check for updates** compares public GitHub versions and **Refresh clinic data** reloads the clinic records. Install updates manually. A push to main alone does not install an update.
+Close 1.1.0 or earlier and install the full 1.1.1 ZIP once. Keep the versioned application folders beside one another to retain the sample profile. Later versions download and verify a published Windows ZIP when the integrated desktop workspace opens. Use **Settings** at the top right to turn off automatic downloads, check manually or see progress. **Restart and apply** starts the new copy, keeps the previous folder and redirects matching Hospital shortcuts after startup succeeds. Save work on all stations before restarting the main PC. **Refresh clinic data** only reloads records. The legacy passport-only preview needs a manual upgrade.
 
 ## Dentist and reception testing
 

@@ -1,0 +1,160 @@
+name: Hospital desktop release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Evaluate the current main again after a failed run. Published builds are immutable.
+concurrency:
+  group: hospital-desktop-release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: oyudent_clinic
+
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  PYTHONUTF8: '1'
+  CI: 'true'
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Uuganaa0127/oyudent-hospital-new'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Skip published versions and stale commits
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B tool/ci/release.py plan
+      - name: Test the release gate and version comparison
+        if: steps.plan.outputs.build == 'true'
+        run: |
+          python3 -B -m unittest discover -s tool/ci -p 'test_*.py'
+          python3 -B -m unittest discover -s server -p 'test_desktop_update.py'
+          node --test tool/version.test.cjs
+      - name: Compile the shared offline web application
+        if: steps.plan.outputs.build == 'true'
+        run: |
+          set -euo pipefail
+          git clone --quiet --depth 1 --branch 3.50.3 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 493b58a7f990b9f69491a0116208c713946ece77
+          export PATH="$RUNNER_TEMP/flutter/bin:$PATH"
+          flutter config --no-analytics
+          flutter precache --web
+          flutter pub get --enforce-lockfile
+          flutter build web --no-pub --no-web-resources-cdn --no-web-content-hash
+          test -s build/web/main.dart.js
+          test ! -e build/web/jaw/paired-data.js
+          test ! -e build/web/jaw/paired-data.pending
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.plan.outputs.build == 'true'
+        with:
+          name: hospital-web
+          path: oyudent_clinic/build/web/
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
+  desktop:
+    needs: prepare
+    if: needs.prepare.outputs.build == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: Windows-x64
+          - os: macos-latest
+            platform: macOS-universal
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: hospital-web
+          path: oyudent_clinic/build/web
+          digest-mismatch: error
+      - name: Package and test Windows x64 with a temporary clinic
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./tool/ci/windows.ps1
+          python -B tool/test_hospital_bundle.py "build/release/Oyudent-Hospital-$env:VERSION"
+          if ($LASTEXITCODE) { throw 'Windows bundle test failed' }
+          python -B -m unittest discover -s server -p 'test_update_windows.py'
+          if ($LASTEXITCODE) { throw 'Windows installer tests failed' }
+          python -B tool/test_windows_update.py "build/release/Oyudent-Hospital-$env:VERSION-Windows-x64.zip"
+      - name: Package and test Intel and Apple silicon, pairing and rollback
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.1 --profile minimal --target aarch64-apple-darwin,x86_64-apple-darwin
+          export RUSTUP_TOOLCHAIN=1.100.1
+          if brew --prefix openssl@3 >/dev/null 2>&1; then export PATH="$(brew --prefix openssl@3)/bin:$PATH"; fi
+          ARCHIVE="build/release/Oyudent-Hospital-$VERSION-macOS-universal.zip"
+          node tool/mac/package.cjs --out "$ARCHIVE"
+          node tool/mac/package.cjs --verify --out "$ARCHIVE"
+          python3 -B tool/mac/check_bundle.py "$ARCHIVE" --pairing
+          python3 -B -m unittest discover -s server -p 'test_update_mac.py'
+          python3 -B tool/mac/check_update.py "$ARCHIVE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-${{ matrix.platform }}
+          path: oyudent_clinic/build/release/Oyudent-Hospital-${{ env.VERSION }}-${{ matrix.platform }}.zip
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 7
+
+  publish:
+    needs: [prepare, desktop]
+    if: github.ref == 'refs/heads/main' && needs.prepare.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: verified-*
+          merge-multiple: true
+          digest-mismatch: error
+          path: oyudent_clinic/build/verified
+      - name: Verify both archives, upload into a draft, then publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B tool/ci/release.py publish

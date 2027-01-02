@@ -783,6 +783,7 @@ function render(){
  doctorInbox()+'<main class="content" id="workspace"></main></div>'+
  '<nav id="mainDock" aria-label="'+T('Main menu','Үндсэн цэс')+'">'+dockMarkup(model)+'</nav>';
  syncLabel();
+ window.OyudentVersion?.start?.();
  if(liveDesk()&&section!=='frontdesk')checkInbox();
  if($('branch'))$('branch').onchange=async e=>{
   if(busy||!await canLeaveWorkspace()){e.target.value=session.branch;return}
@@ -854,7 +855,7 @@ function render(){
  else if(section==='assistants')handover(view);
  else if(section==='settings'){
   view.innerHTML=settings();
-  window.OyudentVersion?.mount($('buildInfo'),{T,server:meta?.desktopVersion,shared:remote&&!tour});
+  window.OyudentVersion?.mount($('buildInfo'),{T,server:meta?.desktopVersion,shared:remote&&!tour,confirm:askUser});
  }
  else view.innerHTML=schedule(false);
 }
@@ -1132,6 +1133,10 @@ function settings(){
  '<section class="panel" id="buildInfo"><div class="item"><div><strong data-build="installed">Oyudent Hospital</strong>'+
  '<small data-build="server"></small><small>'+T('Check GitHub for source changes and published desktop packages.','GitHub-аас кодын шинэчлэлт болон нийтэлсэн багцыг шалгана.')+'</small></div>'+
  '<button type="button" class="hbtn primary" data-build="check" disabled>'+icon('refresh')+T('Check for updates','Шинэ хувилбар шалгах')+'</button></div>'+
+ '<div data-build="desktop" hidden><div class="item"><label><input data-build="auto" type="checkbox"> '+
+ T('Download and prepare updates automatically on startup','Асаах үед шинэ хувилбарыг автоматаар татаж бэлдэх')+'</label>'+
+ '<button type="button" class="hbtn primary" data-build="apply" hidden></button></div>'+
+ '<progress data-build="progress" hidden></progress></div>'+
  '<p role="status" data-build="result"></p><input readonly hidden data-build="link" aria-label="'+T('Copy this release URL into your browser','Холбоосыг хуулж хөтөч дээр нээнэ үү')+'"></section>'+
  '<section class="panel">'+item(T('Evaluation workspace','Туршилтын орчин'),T('Use fictional data only. Imaging tools require independent professional review.','Зөвхөн жишээ өгөгдөл ашиглана уу. Хэмжилтийг мэргэжлийн хүнээр шалгуулна уу.'),btn('refresh',T('Refresh clinic data','Эмнэлгийн мэдээлэл шинэчлэх'),'','refresh'))+
  (!tour&&session.role==='admin'?item(T('Advanced workspace','Нэмэлт хэрэгслүүд'),T('Team access, Тайлан, full calendar, Smile design, gestures and advanced charting. Finish edits before switching.','Ажилтны эрх, тайлан, хуанли, инээмсэглэлийн загвар болон бусад. Солихоос өмнө хадгална уу.'),btn('classic',T('Open','Нээх'),'primary','classic')):'')+

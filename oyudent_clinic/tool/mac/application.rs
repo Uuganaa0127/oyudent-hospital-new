@@ -50,6 +50,8 @@ unsafe extern "C" {
     #[link_name="objc_msgSend"] fn string(obj:Id,sel:Id,s:Str)->Id;
     #[link_name="objc_msgSend"] fn decode(obj:Id,sel:Id,s:Id,options:usize)->Id;
     #[link_name="objc_msgSend"] fn user_script(obj:Id,sel:Id,source:Id,time:i64,main:i8)->Id;
+    #[link_name="objc_msgSend"] fn data_encoding(obj:Id,sel:Id,encoding:usize)->Id;
+    #[link_name="objc_msgSend"] fn pipe_write(obj:Id,sel:Id,data:Id,error:Id)->i8;
     fn exit(code:i32)->!;
 }
 macro_rules! c {($s:literal)=>{ $s as *const _ as Str }}
@@ -278,6 +280,25 @@ unsafe extern "C" fn destination(_:Id,_:Id,_:Id,_:Id,name:Id,block:*mut OpenBloc
     ((*block).call)(block as Id,url);
 }
 unsafe extern "C" fn last_window(_:Id,_:Id,_:Id)->i8{1}
+// The authenticated desktop updater owns downloads and the atomic replacement.
+// The only native operation exposed here is a normal Quit from the local main frame.
+unsafe extern "C" fn update_quit(_:Id,_:Id,_:Id,message:Id){
+    if let 0=PROCESS as usize{return}
+    let frame=get(message,sel!(b"frameInfo\0"));
+    if let 0=boolean(frame,sel!(b"isMainFrame\0")){return}
+    if let false=local(get(get(frame,sel!(b"request\0")),sel!(b"URL\0"))){return}
+    if let false=local(get(get(message,sel!(b"webView\0")),sel!(b"URL\0"))){return}
+    let body=get(message,sel!(b"body\0"));
+    if let 0=test(body,sel!(b"isKindOfClass:\0"),cls!(b"NSString\0")){return}
+    if let 1=test(body,sel!(b"isEqualToString:\0"),ns!(b"restart\0")){
+        let bytes=data_encoding(ns!(b"UPDATE\n\0"),sel!(b"dataUsingEncoding:\0"),4);
+        if let 1=pipe_write(CONTROL,sel!(b"writeData:error:\0"),bytes,NIL){
+            set(get(cls!(b"NSApplication\0"),sel!(b"sharedApplication\0")),sel!(b"terminate:\0"),NIL);
+        }else{
+            warn(ns!(b"Could not request an update. Restart Hospital and check for updates again.\0"));
+        }
+    }
+}
 unsafe extern "C" fn terminate(_:Id,_:Id,_:Id){
     test(CONTROL,sel!(b"closeAndReturnError:\0"),NIL);
     if let 1=boolean(PROCESS,sel!(b"isRunning\0")){void(PROCESS,sel!(b"waitUntilExit\0"))}
@@ -290,6 +311,16 @@ pub unsafe extern "C" fn main(_argc:i32,_argv:*const Str)->i32{
     if let 0=cocoa as usize{exit(2)}
     if let 0=kit as usize{exit(3)}
     let pool=objc_autoreleasePoolPush();
+    // Launch probe used before swapping versions. No UI, login or clinic data.
+    let args=get(get(cls!(b"NSProcessInfo\0"),sel!(b"processInfo\0")),sel!(b"arguments\0"));
+    if let 1=test(get(args,sel!(b"lastObject\0")),sel!(b"isEqualToString:\0"),ns!(b"--oyudent-update-check\0")){
+        if let 0=cls!(b"NSApplication\0") as usize{exit(5)}
+        if let 0=cls!(b"WKWebView\0") as usize{exit(6)}
+        let bundle=get(cls!(b"NSBundle\0"),sel!(b"mainBundle\0"));
+        if let 0=test(get(bundle,sel!(b"bundleIdentifier\0")),sel!(b"isEqualToString:\0"),ns!(b"com.oyudent.hospital.integrated\0")){exit(7)}
+        objc_autoreleasePoolPop(pool);
+        return 0
+    }
     let app=get(cls!(b"NSApplication\0"),sel!(b"sharedApplication\0"));
     policy_set(app,sel!(b"setActivationPolicy:\0"),0);
     let t=objc_allocateClassPair(cls!(b"NSObject\0"),c!(b"OyudentHospitalDelegate\0"),0);
@@ -297,6 +328,8 @@ pub unsafe extern "C" fn main(_argc:i32,_argv:*const Str)->i32{
     class_addProtocol(t,objc_getProtocol(c!(b"WKUIDelegate\0")));
     class_addProtocol(t,objc_getProtocol(c!(b"WKNavigationDelegate\0")));
     class_addProtocol(t,objc_getProtocol(c!(b"WKDownloadDelegate\0")));
+    class_addProtocol(t,objc_getProtocol(c!(b"WKScriptMessageHandler\0")));
+    bind!(t,b"userContentController:didReceiveScriptMessage:\0",update_quit,b"v@:@@\0");
     demo::install(t);
     bind!(t,b"webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:\0",panel,b"v@:@@@@?\0");
     bind!(t,b"webView:decidePolicyForNavigationAction:decisionHandler:\0",policy,b"v@:@@@?\0");
@@ -314,6 +347,9 @@ pub unsafe extern "C" fn main(_argc:i32,_argv:*const Str)->i32{
     let title=select();
     if let 0=title as usize{return 0}
     let config=new!(b"WKWebViewConfiguration\0");
+    if let 0=PROCESS as usize{}else{
+        two(get(config,sel!(b"userContentController\0")),sel!(b"addScriptMessageHandler:name:\0"),DELEGATE,ns!(b"oyudentUpdate\0"));
+    }
     if let 0=SAMPLE_SCRIPT as usize{}else{
         set(config,sel!(b"setWebsiteDataStore:\0"),get(cls!(b"WKWebsiteDataStore\0"),sel!(b"nonPersistentDataStore\0")));
         let script=user_script(get(cls!(b"WKUserScript\0"),sel!(b"alloc\0")),sel!(b"initWithSource:injectionTime:forMainFrameOnly:\0"),SAMPLE_SCRIPT,0,1);

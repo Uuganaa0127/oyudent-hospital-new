@@ -49,12 +49,36 @@ def publish(stack,database,ip):
     return server.phone
 
 
-class SampleWeb(preview.Preview, hospital.Handler):
+class DesktopWeb(preview.Preview):
+    def do_POST(self):
+        if self.path.startswith('/desktop-update/'):
+            import desktop_update
+            return desktop_update.handle(self)
+        if isinstance(self, hospital.Handler):
+            return hospital.Handler.handle_request(self)
+        return self.send_error(404)
+
+
+def local_web(handler, port):
+    import desktop_update
+    web = ThreadingHTTPServer((preview.HOST, port), handler)
+    web.updater = desktop_update.for_desktop(ROOT, DATA)
+    return web
+
+
+class SampleWeb(DesktopWeb, hospital.Handler):
     """An isolated loopback origin for both sample UI and sample API."""
     def do_GET(self):
         if self.path.startswith('/api/'):
             return hospital.Handler.handle_request(self)
         return preview.Preview.do_GET(self)
+
+
+def wait_for_host():
+    # Only the native shell can approve a prepared Mac replacement.
+    if sys.stdin.buffer.readline() == b'UPDATE\n' and sys.platform == 'darwin':
+        import update_mac
+        update_mac.confirm_restart()
 
 
 def main(args):
@@ -75,15 +99,15 @@ def main(args):
             stack.callback(hospital.stop_equipment,sample)
             if sample.with_name(sample.name+'.equipment').is_dir() and hospital.equipment_available():
                 hospital.equipment_module().restore(sample)
-            web=ThreadingHTTPServer(('127.0.0.1',0), SampleWeb)
+            web=local_web(SampleWeb, 0)
             web.database=sample
             web.local_origins=('http://127.0.0.1:'+str(web.server_port),)
             web.passport_origin=web.local_origins[0]
             stack.enter_context(serving(web))
             print('READY TOUR '+str(web.server_port)+' '+demo_secret,flush=True)
-            sys.stdin.buffer.readline()
+            wait_for_host()
             return 0
-        web=stack.enter_context(serving(ThreadingHTTPServer((preview.HOST,preview.PORT),preview.Preview)))
+        web=stack.enter_context(serving(local_web(DesktopWeb, preview.PORT)))
         if mode=='passports':
             # Only the fictional database prepared for the desktop preview.
             sample = ROOT / 'preview-data' / 'preview.sqlite'
@@ -114,7 +138,7 @@ def main(args):
             web.database=database
         print('READY',flush=True)
         # The shell owns this pipe. Its closure ends both servers even if it crashes.
-        sys.stdin.buffer.readline()
+        wait_for_host()
     return 0
 
 

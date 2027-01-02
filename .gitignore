@@ -7,6 +7,7 @@
 !/.github/workflows/
 /.github/workflows/*
 !/.github/workflows/mac-smoke.yml
+!/.github/workflows/hospital-release.yml
 !/.gitattributes
 !/README.md
 !/Setup Offline AI.cmd

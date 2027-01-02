@@ -5,6 +5,15 @@ const {readVersion}=require('./version.cjs');
 const V=require('../web/hub/version.js');
 const yaml=(v='1.1.0+10')=>'name: oyudent_clinic\nversion: '+v+'\n';
 const current=V.local(readVersion(yaml()));
+test('Update states explain progress, restart and failure in both languages',()=>{
+ const text=(phase,mn=false)=>V.describe({phase,done:3,total:4,target:'v1.1.1+11'},(en,local)=>mn?local:en);
+ assert.match(text('downloading'),/75%/);
+ assert.match(text('ready'),/Save your work/);
+ assert.match(text('ready',true),/хадгал/);
+ assert.match(text('invalid'),/unchanged/);
+ assert.doesNotMatch(text('offline'),/No newer/);
+ assert.match(text('available'),/v1\.1\.1\+11/);
+});
 const row=(tag_name,file='Oyudent-Hospital-1.2.0-Windows-x64.zip')=>({tag_name,assets:[{name:file,state:'uploaded',size:3999}]});
 const online=(source,list)=>async(url,opts)=>{
  assert.equal(opts.credentials,'omit');

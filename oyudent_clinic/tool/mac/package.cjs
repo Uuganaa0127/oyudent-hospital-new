@@ -10,7 +10,7 @@ const clinic=path.resolve(__dirname,"../.."),resources=M.base+"Resources/";
 const scripts=["chairs.py","desktop.py","desktop_app.py","doctor_requests.py","hospital.py","passports.py","certificate.py",
   "phone.html","phone.py","preview.py","stations.py","workforce.py","coordination.py",
   "care.py","ebarimt.py","equipment.py","finance.py","floorplans.py","hr.py","service_alerts.py","supply.py","shift_handover.py",
-  "desk_flow.py","desk_payments.py","desk_public.py","desk_public.html"];
+  "desk_flow.py","desk_payments.py","desk_public.py","desk_public.html","desktop_update.py","update_mac.py"];
 const monitor=path.resolve(clinic,"../equipment-monitor");
 const extras=new Map([
   ["tour.py",path.join(__dirname,"dentist_sample.py")],

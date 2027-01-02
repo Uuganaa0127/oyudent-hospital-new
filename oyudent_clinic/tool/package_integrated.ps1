@@ -96,7 +96,7 @@ Copy-Item -LiteralPath "$clinic\assets\studios\splint.html" -Destination "$dest\
 Copy-Item -LiteralPath "$clinic\web\jaw\precision.js" -Destination "$dest\web\jaw\precision.js"
 Copy-Item -Path "$Runtime\*.pyd","$Runtime\*.dll","$Runtime\python.exe","$Runtime\python312.zip","$Runtime\LICENSE.txt" -Destination "$dest\runtime"
 Set-Content -Encoding ASCII -Path "$dest\runtime\python312._pth" -Value @('python312.zip','.')
-foreach ($name in 'equipment.py','service_alerts.py','care.py','supply.py','finance.py','hr.py','shift_handover.py','desk_flow.py','desk_payments.py','desk_public.py','desk_public.html','floorplans.py','ebarimt.py','tour.py','desktop.py','hospital.py','doctor_requests.py','passports.py','certificate.py','stations.py','chairs.py','desktop_app.py','preview.py','phone.py','phone.html','coordination.py','workforce.py') {
+foreach ($name in 'equipment.py','service_alerts.py','care.py','supply.py','finance.py','hr.py','shift_handover.py','desk_flow.py','desk_payments.py','desk_public.py','desk_public.html','floorplans.py','ebarimt.py','tour.py','desktop.py','hospital.py','doctor_requests.py','passports.py','certificate.py','stations.py','chairs.py','desktop_app.py','desktop_update.py','update_windows.py','preview.py','phone.py','phone.html','coordination.py','workforce.py') {
     if ($StageOnly -and !(Test-Path "$clinic\server\$name")) {continue}
     Copy-Item -LiteralPath "$clinic\server\$name" -Destination "$dest\server"
 }
@@ -118,7 +118,7 @@ foreach ($mesh in Get-ChildItem $dest -Recurse -File -Filter '*.stl') {
 foreach ($file in 'Start-Dentist-Test.cmd','web\hub\desk-shift.js','web\hub\desk-shift.css','web\hub\reception.js','web\hub\reception.css','web\hub\desk-flow.js','web\hub\desk-flow.css','web\hub\desk-payments.js','web\hub\desk-payments.css','web\hub\desk-public.js','web\hub\desk-public.css','Start-Operations-Test.cmd','web\hub\handover.js','web\hub\handover.css','Start-Desk-Test.cmd','web\hub\frontdesk.css','web\hub\frontdesk.js','web\hub\reporting.css','web\hub\reporting.js','Start-3D-Test.cmd','server\floorplans.py','web\hub\floors.js','web\hub\floors.css','web\hub\layout-editor.js','web\hub\layout-editor.css','web\hub\intake.js','web\hub\intake.css') {
     if (!(Test-Path -LiteralPath "$dest\$file" -PathType Leaf)){throw "Missing $file"}
 }
-foreach ($file in 'web\hub\version.js','server\desk_flow.py','server\desk_payments.py','server\desk_public.py','server\desk_public.html') {
+foreach ($file in 'web\hub\version.js','server\desktop_update.py','server\update_windows.py','server\desk_flow.py','server\desk_payments.py','server\desk_public.py','server\desk_public.html') {
     if (!(Test-Path -LiteralPath "$dest\$file" -PathType Leaf)) {throw "Missing $file"}
 }
 $webVersion = Get-Content -Raw -LiteralPath "$dest\web\version.json" | ConvertFrom-Json

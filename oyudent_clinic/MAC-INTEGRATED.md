@@ -15,7 +15,7 @@ Quit and reopen to change modes. Closing the dentist sample discards its tempora
 | This Mac | A separate test clinic stored under your Mac account. Set up an administrator on first use. | Python 3.11 or later, installed from [python.org](https://www.python.org/downloads/macos/) or Homebrew. |
 | Join clinic | The shared clinic on your selected main PC. | Python 3.11 or later, a trusted connection file and access to the same clinic network. |
 
-Settings shows the installed desktop build. **Check for updates** reads public GitHub metadata on request. A new commit on main may appear before any Mac download is published. Install the new app manually after you have closed the old one.
+Install 1.1.1 manually once if upgrading from 1.1.0 or earlier. Keep the app in a writable Applications folder. In a supported desktop mode with Python, Hospital prepares published updates automatically on startup. Open **Settings** to disable automatic downloads or check progress. Save your work and choose **Restart and apply** to switch versions. An ordinary quit cancels the prepared replacement. The installer keeps the previous app in a hidden sibling backup and restores it if its launch check fails. The offline-only demo and read-only copies require a manual download. The Mac app uses ad hoc signing and lacks Apple notarization.
 
 ## Try Reception in the dentist sample
 
@@ -65,7 +65,7 @@ These checks do not exercise macOS Cocoa, WebKit or a physical clinic network. O
 The shortcut below takes the verified 0.3.0 universal app archive. It preserves the older native Cocoa code and compiled Flutter assets, installs the new web modules, API and guides, and regenerates the resource seal and ad hoc signatures. Use a new output path. Build with package.cjs above to get the new native Dentist sample button.
 
 ```sh
-node tool/mac/desktop_release.cjs --base /path/to/Oyudent-Hospital-0.3.0-macOS-universal.zip --out Hospital-1.1.0.zip
-node tool/mac/desktop_release.cjs --base /path/to/Oyudent-Hospital-0.3.0-macOS-universal.zip --out Hospital-1.1.0.zip --verify
-python3 tool/mac/check_bundle.py Hospital-1.1.0.zip --pairing
+node tool/mac/desktop_release.cjs --base /path/to/Oyudent-Hospital-0.3.0-macOS-universal.zip --out Hospital-1.1.1.zip
+node tool/mac/desktop_release.cjs --base /path/to/Oyudent-Hospital-0.3.0-macOS-universal.zip --out Hospital-1.1.1.zip --verify
+python3 tool/mac/check_bundle.py Hospital-1.1.1.zip --pairing
 ```

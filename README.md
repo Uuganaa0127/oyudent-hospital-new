@@ -1,10 +1,10 @@
 # Oyudent Hospital
 
-## Hospital 1.1.0 evaluation build
+## Hospital 1.1.1 evaluation build
 
 Reception now opens the live queue. It includes cross-branch booking, waiting lists, staff-reviewed reminders, QR check-in, checkout and shift handovers. Dentists see a shortcut for their specialty.
 
-Open **Settings → Check for updates** to compare the installed build with GitHub on request. The app distinguishes the main branch from published packages. See the [build and update notes](oyudent_clinic/CHANGELOG.md).
+Download the [latest Windows or Mac package](https://github.com/Uuganaa0127/oyudent-hospital-new/releases/latest). Integrated desktops from 1.1.1 onward can prepare verified updates on startup. Save your work and choose **Settings → Restart and apply** when ready. See the [build and update notes](oyudent_clinic/CHANGELOG.md).
 
 In **Patients → Files & studios**, select a case photo or STL. Choose **Review for chart** in Rim, Smile or the arch viewer to sign a measurement and compare it with an earlier reading on the same source.
 

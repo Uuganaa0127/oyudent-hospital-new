@@ -1,4 +1,4 @@
-/* Show the installed desktop build offline. Only the Check button contacts GitHub.
+/* Desktop releases are checked locally by the platform helper. The browser fallback is manual.
    Never send a session, local URL, patient data, or a clinic identifier. */
 (function(root){
 'use strict';
@@ -60,7 +60,108 @@ async function check(installed,platform,fetcher){
  return {status,main,release,feedOK:feed.status==='fulfilled'};
 }
 const label=v=>v.version+'+'+v.build;
-function mount(host,{T,server,shared}){
+let startup, snapshot, timer, listener;
+const working=['checking','downloading','verifying','preparing'];
+function mark(){
+ const gear=document.querySelector('.top-settings');
+ if(!gear)return;
+ if(['ready','available'].includes(snapshot?.phase))gear.dataset.update=snapshot.phase;
+ else delete gear.dataset.update;
+}
+async function command(action){
+ const response=await fetch('/desktop-update/'+action,{method:'POST',cache:'no-store',credentials:'omit',
+  headers:{'Content-Type':'application/json','X-Hospital-Update':'1'},body:'{}'});
+ if(!response.ok)throw Error('Update helper unavailable');
+ return response.json();
+}
+function report(status){
+ snapshot=status;clearTimeout(timer);mark();
+ if(listener?.host.isConnected)listener.show(status);
+ else listener=null;
+ if(working.includes(status.phase))timer=setTimeout(()=>run('status'),800);
+}
+async function run(action){
+ try{report(await command(action))}
+ catch{report({...snapshot,phase:'connection'})}
+}
+function start(){
+ if(startup){mark();return startup}
+ if(location.hostname!=='127.0.0.1'||location.protocol!=='http:'||window!==window.top)return Promise.resolve(false);
+ startup=command('startup').then(state=>{
+  if(state.phase==='unsupported')return false;
+  report(state);return true;
+ }).catch(()=>false);
+ return startup;
+}
+function describe(state,T,main){
+ const {phase,target,done,total}=state;
+ const percent=total?Math.max(0,Math.min(100,Math.floor(done*100/total))):0;
+ const lines={
+  idle:T('Automatic downloads are off.','Автомат таталт идэвхгүй байна.'),
+  checking:T('Checking published releases…','Нийтэлсэн хувилбаруудыг шалгаж байна…'),
+  current:T('No newer published version for this computer.','Энэ компьютерт зориулсан шинэ хувилбар нийтлэгдээгүй байна.'),
+  available:T('Update available','Шинэ хувилбар гарсан'),
+  downloading:T('Downloading','Татаж байна')+' '+percent+'%',
+  verifying:T('Verifying package…','Багц шалгаж байна…'),
+  preparing:T('Preparing the installation…','Суулгацыг бэлдэж байна…'),
+  ready:T('Verified and ready. Save your work before restarting.','Шалгаж бэлдсэн. Дахин эхлэхээс өмнө ажлаа хадгална уу.'),
+  offline:T('GitHub is unreachable. Check your connection and try again.','GitHub холбогдсонгүй. Сүлжээгээ шалгаад дахин оролдоно уу.'),
+  invalid:T('Package verification failed. Your current version is unchanged.','Багцын шалгалт амжилтгүй. Одоогийн хувилбар хэвээр байна.'),
+  install_error:T('Could not stage the update. Check free space and permissions.','Шинэчлэлт бэлдсэнгүй. Дискний зай болон эрхээ шалгана уу.'),
+  connection:T('Could not reach the local updater. Reopen Hospital and retry.','Дотоод шинэчлэгч холбогдсонгүй. Програмыг нээгээд дахин оролдоно уу.')
+ };
+ return [target||'',lines[phase]||lines.connection,main?'main '+label(main):''].filter(Boolean).join(' · ');
+}
+function desktop(host,node,T,confirm){
+ const button=node('check'),apply=node('apply'),auto=node('auto'),progress=node('progress');
+ const result=node('result');
+ node('desktop').hidden=false;node('link').hidden=true;
+ let main=null;
+ function paint(state){
+  const {phase,target,automatic,total,done}=state;
+  button.disabled=working.includes(phase)||phase==='ready';
+  button.hidden=phase==='ready';
+  auto.checked=!!automatic;auto.disabled=working.includes(phase);
+  apply.hidden=!['available','ready'].includes(phase);
+  apply.disabled=false;
+  apply.textContent=phase==='ready'?T('Restart and apply','Дахин эхлүүлж шинэчлэх'):T('Install update','Шинэчлэлт суулгах');
+  progress.hidden=!working.includes(phase);
+  if(phase==='downloading'&&total){progress.max=total;progress.value=done}
+  else progress.removeAttribute('value');
+  result.textContent=describe(state,T,main);
+ }
+ listener={host,show:paint};paint(snapshot);
+ button.onclick=()=>{
+  button.disabled=true;main=null;
+  read(source,window.fetch.bind(window),true).then(mainVersion).then(v=>{
+   if(host.isConnected){main=v;result.textContent=describe(snapshot,T,main)}
+  }).catch(()=>{});
+  return run('check');
+ };
+ auto.onchange=async()=>{
+  auto.disabled=true;const on=auto.checked;
+  await run(on?'enable':'disable');
+  if(on&&snapshot.phase!=='ready'&&snapshot.phase!=='connection')await run('check');
+ };
+ apply.onclick=async()=>{
+  if(apply.disabled)return;
+  apply.disabled=true;
+  if(snapshot.phase==='available'){await run('install');return}
+  if(snapshot.phase!=='ready'||!await confirm(T('Restart Hospital to apply '+snapshot.target+'? Save your work first. Restarting a main server temporarily disconnects workstations.',
+   snapshot.target+' хувилбарыг суулгаж дахин эхлүүлэх үү? Ажлаа хадгална уу. Үндсэн серверийг дахин эхлүүлэхэд бусад компьютер түр тасарна.'))){
+   apply.disabled=false;return;
+  }
+  if(!host.isConnected)return;
+  const fail=()=>{if(host.isConnected){apply.disabled=false;result.textContent=T('Restart did not finish. Try again.','Дахин эхлүүлж чадсангүй. Дахин оролдоно уу.')}};
+  try{
+   result.textContent=T('Restarting Hospital…','Дахин эхлүүлж байна…');
+   if(window.webkit?.messageHandlers?.oyudentUpdate)window.webkit.messageHandlers.oyudentUpdate.postMessage('restart');
+   else window.chrome.webview.postMessage('oyudent-update-restart');
+   setTimeout(fail,30000);
+  }catch{fail()}
+ };
+}
+function mount(host,{T,server,shared,confirm}){
  const node=key=>host.querySelector('[data-build="'+key+'"]');
  const info=node('installed'),message=node('result'),button=node('check'),link=node('link');
  const platform=/Mac/i.test(navigator.platform)?'mac':'win';
@@ -79,7 +180,11 @@ function mount(host,{T,server,shared}){
     warning.textContent+=T(' · Versions differ. Update the main PC and workstations together.',' · Хувилбар зөрүүтэй. Үндсэн компьютер болон ажлын станцуудыг хамт шинэчилнэ үү.');
    }
   }
-  button.disabled=false;
+  start().then(supported=>{
+   if(!host.isConnected)return;
+   if(supported)desktop(host,node,T,confirm);
+   else button.disabled=false;
+  });
  };
  button.disabled=true;
  read('version.json',window.fetch.bind(window)).then(local).then(show).catch(()=>show(null));
@@ -104,12 +209,13 @@ function mount(host,{T,server,shared}){
    message.textContent=[summary,main?'main '+label(main):'',feed].filter(Boolean).join(' · ');
    if(status==='download'){
     link.value=release.url;link.hidden=false;
+    message.textContent+=' '+T('Open the installed desktop app in a supported mode, or copy the link below.','Суулгасан програмыг дэмжигдсэн горимд нээх эсвэл холбоосыг хуулна уу.');
     link.onclick=()=>link.select();
    }
   }finally{button.disabled=false}
  };
 }
-const api={local,mainVersion,compare,latest,check,mount};
+const api={local,mainVersion,compare,latest,check,mount,start,describe};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 else root.OyudentVersion=api;
 })(globalThis);

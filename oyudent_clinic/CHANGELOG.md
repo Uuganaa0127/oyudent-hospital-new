@@ -1,5 +1,12 @@
 # Oyudent Hospital version history
 
+## 1.1.1 · Build 11
+
+- Supported desktop sessions look for stable GitHub releases at startup. Settings shows progress, a manual check and an option to disable automatic downloads. Save work before choosing **Restart and apply**. No timer forces a restart.
+- Windows stages in a separate version folder. macOS checks the universal bundle, swaps it after the previous app closes and retains a backup. Rollback preserves the previous installation if startup verification fails.
+- On a push to main, the desktop release workflow checks for an unpublished version, builds both archives, runs the platform tests, verifies the uploaded SHA-256 digests, then publishes both packages and SHA256SUMS together. The same workflow can be run manually on main.
+- Upgrade from 1.1.0 or earlier by installing a full package once. The earlier version checker cannot activate a new build.
+
 ## 1.1.0 · Build 10
 
 - Reception opens a live patient queue with waiting times, next actions and dentist acknowledgements. Staff can book across branches, offer cancelled slots to the waiting list and review bilingual messages before sending them manually.
@@ -12,11 +19,11 @@
 
 Download the full package for your platform. Keep a backup of the clinic profile, close the old app and extract the new version into a fresh folder. Update the main PC and all workstations to the same build. Windows sample shortcuts use a separate preview-local folder in the parent directory. Keep its contents together if reusing a sample. Mac samples reset on exit.
 
-**Settings → Check for updates** checks the source version on main and the latest matching stable desktop package among recent GitHub releases. A newer source version may have no downloadable release. This check never installs files. **Refresh clinic data** only synchronizes workspace records.
+**Settings → Check for updates** looks for a stable desktop package. The installer checks the GitHub asset digest and the checksum file before extracting any archive. Browser-only sessions can compare versions and copy a download link. **Refresh clinic data** only synchronizes workspace records.
 
 ### Building
 
-The version line in pubspec.yaml controls version and build. Increment the build number and choose a version for each distributed package. Run `node tool/version.cjs` to inspect it. Rebuild Flutter when changing Dart or Flutter assets. Use the integrated packagers in the Windows and macOS guides, then run the bundle checks. Published release tags should use `v1.1.0` or `v1.1.0+10` format with platform assets named `Oyudent-Hospital-1.1.0-Windows-x64.zip` and `Oyudent-Hospital-1.1.0-macOS-universal.zip`.
+Increment both version and build in pubspec.yaml before distributing an update. Run `node tool/version.cjs` to inspect them. The workflow creates tags such as `v1.1.1+11` with platform assets named `Oyudent-Hospital-1.1.1-Windows-x64.zip` and `Oyudent-Hospital-1.1.1-macOS-universal.zip`. A published tag is never overwritten.
 
 ## 1.0.1 · Build 9
 

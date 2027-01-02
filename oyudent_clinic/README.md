@@ -1,6 +1,6 @@
 # Oyudent Hospital for Windows, Mac and web
 
-## Hospital 1.1.0 evaluation build
+## Hospital 1.1.1 evaluation build
 
 See [release notes and update checks](CHANGELOG.md) for the reception, dentist and packaging changes.
 
